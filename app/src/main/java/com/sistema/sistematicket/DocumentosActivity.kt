@@ -11,15 +11,23 @@ import com.sistema.sistematicket.data.AppDatabase
 import com.sistema.sistematicket.ui.theme.DocumentosScreen
 import com.sistema.sistematicket.ui.theme.MarcelaPazTicketTheme
 import com.sistema.sistematicket.ui.theme.PantallaBase
+import com.sistema.sistematicket.ui.theme.cerrarSesion
 import com.sistema.sistematicket.utils.Sesion
 
 class DocumentosActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
 
-        val dao = AppDatabase.obtener(this).documentoDao()
+        // Sin sesión iniciada vuelve al login
         val usuarioId = Sesion.obtener(this)
+        if (usuarioId == -1) {
+            cerrarSesion(this)
+            finish()
+            return
+        }
+
+        enableEdgeToEdge()
+        val dao = AppDatabase.obtener(this).documentoDao()
 
         setContent {
             MarcelaPazTicketTheme {

@@ -9,7 +9,6 @@ data class Documento(
     // Identificador único autoincremental
     @PrimaryKey(autoGenerate = true)
     val id: Int = 0,
-
     val usuarioId: Int,
     val nombre: String,
     val uri: String,

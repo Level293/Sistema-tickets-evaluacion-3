@@ -8,15 +8,22 @@ import com.sistema.sistematicket.model.Usuario
 @Dao
 interface UsuarioDAO {
 
-    // agregar un usuario a la tabla usuario
     @Insert
     suspend fun insertar(usuario: Usuario)
 
-    // buscar por correo
     @Query("SELECT * FROM usuarios WHERE correo = :correo LIMIT 1")
     suspend fun buscarPorCorreo(correo: String): Usuario?
 
-    // buscar por id
     @Query("SELECT * FROM usuarios WHERE id = :id LIMIT 1")
     suspend fun buscarPorId(id: Int): Usuario?
+
+    @Query("SELECT COUNT(*) FROM usuarios")
+    suspend fun contar(): Int
+
+    // Reemplaza la contraseña guardada
+    @Query("UPDATE usuarios SET clave = :clave WHERE id = :id")
+    suspend fun actualizarClave(id: Int, clave: String)
+
+    @Query("UPDATE usuarios SET rol = :rol WHERE correo = :correo")
+    suspend fun cambiarRol(correo: String, rol: String)
 }

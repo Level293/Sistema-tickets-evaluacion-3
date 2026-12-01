@@ -15,12 +15,15 @@ import androidx.compose.ui.text.style.TextOverflow
 import com.sistema.sistematicket.DocumentosActivity
 import com.sistema.sistematicket.HomeActivity
 import com.sistema.sistematicket.PerfilActivity
+import androidx.compose.material.icons.filled.ConfirmationNumber
+import com.sistema.sistematicket.TicketsActivity
 
 // Cada opción del menú apunta a una Activity
 data class ItemNav(val titulo: String, val icono: ImageVector, val destino: Class<*>)
 
 val itemsNav = listOf(
     ItemNav("Inicio", Icons.Filled.Home, HomeActivity::class.java),
+    ItemNav("Tickets", Icons.Filled.ConfirmationNumber, TicketsActivity::class.java),
     ItemNav("Documentos", Icons.Filled.Description, DocumentosActivity::class.java),
     ItemNav("Perfil", Icons.Filled.Person, PerfilActivity::class.java)
 )

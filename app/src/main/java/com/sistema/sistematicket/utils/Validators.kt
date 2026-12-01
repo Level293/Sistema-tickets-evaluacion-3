@@ -1,9 +1,8 @@
 package com.sistema.sistematicket.utils
 
-import android.util.Patterns
-
-// Cada función devuelve null si el dato es válido, o el mensaje de error
 object Validators {
+
+    private val patronCorreo = Regex("^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$")
 
     fun requerido(texto: String, campo: String): String? {
         if (texto.isBlank()) return "$campo es obligatorio"
@@ -18,7 +17,7 @@ object Validators {
 
     fun correo(texto: String): String? {
         if (texto.isBlank()) return "El correo es obligatorio"
-        if (!Patterns.EMAIL_ADDRESS.matcher(texto.trim()).matches()) return "Correo no válido"
+        if (!patronCorreo.matches(texto.trim())) return "Correo no válido"
         return null
     }
 
@@ -32,6 +31,22 @@ object Validators {
     fun confirmar(clave: String, confirmacion: String): String? {
         if (confirmacion.isBlank()) return "Confirma tu contraseña"
         if (clave != confirmacion) return "Las contraseñas no coinciden"
+        return null
+    }
+
+    fun tituloTicket(texto: String): String? {
+        val limpio = texto.trim()
+        if (limpio.isEmpty()) return "El título es obligatorio"
+        if (limpio.length < 4) return "Mínimo 4 caracteres"
+        if (limpio.length > 120) return "Máximo 120 caracteres"
+        return null
+    }
+
+    fun descripcionTicket(texto: String): String? {
+        val limpio = texto.trim()
+        if (limpio.isEmpty()) return "La descripción es obligatoria"
+        if (limpio.length < 10) return "Mínimo 10 caracteres"
+        if (limpio.length > 3000) return "Máximo 3000 caracteres"
         return null
     }
 }

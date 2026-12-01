@@ -14,6 +14,7 @@ import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Error
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.WbSunny
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -25,10 +26,13 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.sistema.sistematicket.R
 import com.sistema.sistematicket.data.UsuarioDAO
 import com.sistema.sistematicket.model.Usuario
+import com.sistema.sistematicket.network.ClienteRed
+import com.sistema.sistematicket.network.describirClima
 import com.sistema.sistematicket.utils.Validators
 import kotlinx.coroutines.launch
 
@@ -225,9 +229,9 @@ fun RegistroScreen(dao: UsuarioDAO, onVolver: () -> Unit) {
                         if (dao.buscarPorCorreo(correoLimpio) != null) {
                             mensaje = "Ese correo ya está registrado"
                         } else {
-                            // Inserta el usuario en SQLite.
+                            val rol = if (dao.contar() == 0) "ADMINISTRADOR" else "SOLICITANTE"
                             dao.insertar(
-                                Usuario(nombre = nombre.trim(), correo = correoLimpio, clave = clave)
+                                Usuario(nombre = nombre.trim(), correo = correoLimpio, clave = clave, rol = rol)
                             )
                             Toast.makeText(contexto, "Cuenta creada. Inicia sesión", Toast.LENGTH_SHORT).show()
                             onVolver()
@@ -248,12 +252,63 @@ fun RegistroScreen(dao: UsuarioDAO, onVolver: () -> Unit) {
 // Inicio
 @Composable
 fun HomeScreen(nombre: String, onDocumentos: () -> Unit, onPerfil: () -> Unit) {
+    var estadoClima by remember { mutableStateOf("Cargando clima...") }
+
+    LaunchedEffect(Unit) {
+        try {
+            val res = ClienteRed.openMeteoApi.obtenerClimaActual()
+            val actual = res.current
+            estadoClima = if (actual != null) {
+                "${actual.temperature_2m}°C · ${describirClima(actual.weather_code)}"
+            } else {
+                "Clima no disponible"
+            }
+        } catch (_: Exception) {
+            estadoClima = "Clima no disponible sin conexión"
+        }
+    }
+
     Column(
         modifier = Modifier.fillMaxSize().padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         Text("Hola, $nombre", style = MaterialTheme.typography.headlineSmall)
         Text("¿Qué quieres hacer hoy?")
+
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(
+                containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+            )
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.WbSunny,
+                    contentDescription = null,
+                    modifier = Modifier.size(32.dp),
+                    tint = MaterialTheme.colorScheme.primary
+                )
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = "Clima actual (Open-Meteo)",
+                        style = MaterialTheme.typography.labelLarge
+                    )
+                    Text(
+                        text = estadoClima,
+                        style = MaterialTheme.typography.bodyMedium,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
 
         TarjetaAcceso(
             titulo = "Mis documentos",

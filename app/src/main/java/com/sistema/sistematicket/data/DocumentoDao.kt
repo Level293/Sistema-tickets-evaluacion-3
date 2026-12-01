@@ -13,7 +13,7 @@ interface DocumentoDAO {
     @Insert
     suspend fun insertar(documento: Documento)
 
-    // Recupera los documentos de un usuario, el más nuevo primero
+    // Recupera los docu mentos de un usuario, el más nuevo primero
     @Query("SELECT * FROM documentos WHERE usuarioId = :usuarioId ORDER BY fecha DESC")
     suspend fun listar(usuarioId: Int): List<Documento>
 
