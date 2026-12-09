@@ -16,8 +16,8 @@ public interface TicketJpaRepository extends JpaRepository<TicketEntity, Long> {
     @EntityGraph(attributePaths = "historial")
     @Query("""
         select distinct t from TicketEntity t
-        where (:solicitanteCorreo is null or lower(t.solicitanteCorreo) = lower(:solicitanteCorreo))
-          and (:asignadoA is null or lower(t.asignadoA) = lower(:asignadoA))
+        where (cast(:solicitanteCorreo as String) is null or lower(t.solicitanteCorreo) = lower(:solicitanteCorreo))
+          and (cast(:asignadoA as String) is null or lower(t.asignadoA) = lower(:asignadoA))
         order by t.creadoEn desc
         """)
     List<TicketEntity> listar(

@@ -43,6 +43,9 @@ class TicketApiIntegrationTest {
         assertEquals(200, enviar("GET", "/api/health", null).statusCode());
         assertEquals(201, enviar("POST", "/api/tickets", reporte).statusCode());
         assertTrue(enviar("GET", ruta, null).body().contains("Ticket creado"));
+        var bandeja = enviar("GET", "/api/tickets", null);
+        assertEquals(200, bandeja.statusCode());
+        assertTrue(bandeja.body().contains(codigo));
         assertTrue(enviar("GET", "/api/tickets?solicitanteCorreo=docente%40example.test", null).body().contains(codigo));
         assertFalse(enviar("GET", "/api/tickets?solicitanteCorreo=otro%40example.test", null).body().contains(codigo));
 
@@ -50,6 +53,8 @@ class TicketApiIntegrationTest {
                 .replace("\"actualizadoEn\": 100", "\"actualizadoEn\": 200");
         assertEquals(200, enviar("PUT", ruta, asignado).statusCode());
         assertTrue(enviar("GET", "/api/tickets?asignadoA=Auxiliar%20Demo", null).body().contains(codigo));
+        assertTrue(enviar("GET", "/api/tickets?solicitanteCorreo=docente%40example.test&asignadoA=auxiliar%20demo", null).body().contains(codigo));
+        assertFalse(enviar("GET", "/api/tickets?solicitanteCorreo=otro%40example.test&asignadoA=auxiliar%20demo", null).body().contains(codigo));
         assertTrue(enviar("GET", ruta + "/historial", null).body().contains("ASIGNADO"));
         assertEquals(204, enviar("DELETE", ruta, null).statusCode());
         assertEquals(404, enviar("GET", ruta, null).statusCode());
