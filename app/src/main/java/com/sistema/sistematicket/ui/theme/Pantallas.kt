@@ -29,12 +29,14 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.sistema.sistematicket.R
-import com.sistema.sistematicket.data.UsuarioDAO
+import com.sistema.sistematicket.data.CuentasRepository
+import com.sistema.sistematicket.model.RolUsuario
 import com.sistema.sistematicket.model.Usuario
 import com.sistema.sistematicket.network.ClienteRed
 import com.sistema.sistematicket.network.describirClima
 import com.sistema.sistematicket.utils.Validators
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.CancellationException
 
 // Muestra ícono, mensaje de error e ícono de error
 @Composable
@@ -73,17 +75,20 @@ fun CampoTexto(
 // Login
 @Composable
 fun LoginScreen(
-    dao: UsuarioDAO,
+    cuentas: CuentasRepository,
     onLoginExitoso: (Usuario) -> Unit,
     onIrRegistro: () -> Unit
 ) {
     val scope = rememberCoroutineScope()
+    val contextoParaToast = LocalContext.current
 
     var correo by rememberSaveable { mutableStateOf("") }
-    var clave by rememberSaveable { mutableStateOf("") }
+    var clave by remember { mutableStateOf("") }
     var errorCorreo by remember { mutableStateOf<String?>(null) }
     var errorClave by remember { mutableStateOf<String?>(null) }
     var mensaje by remember { mutableStateOf("") }
+    var recuperar by remember { mutableStateOf(false) }
+    var entrando by remember { mutableStateOf(false) }
 
     Column(
         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
@@ -129,35 +134,43 @@ fun LoginScreen(
                 if (errorCorreo == null && errorClave == null) {
                     // Corrutina para no bloquear la interfaz.
                     scope.launch {
-                        val usuario = dao.buscarPorCorreo(correo.trim().lowercase())
-                        if (usuario != null && usuario.clave == clave) {
-                            onLoginExitoso(usuario)
-                        } else {
-                            mensaje = "Correo o contraseña incorrectos"
+                        entrando = true
+                        try {
+                            val usuario = cuentas.iniciarSesion(correo, clave)
+                            if (usuario != null) onLoginExitoso(usuario)
+                            else mensaje = "Correo o contraseña incorrectos"
+                        } finally {
+                            entrando = false
                         }
                     }
                 }
             },
-            modifier = Modifier.fillMaxWidth().height(52.dp)
+            modifier = Modifier.fillMaxWidth().height(52.dp),
+            enabled = !entrando
         ) {
-            Text("Iniciar sesión")
+            Text(if (entrando) "Comprobando…" else "Iniciar sesión")
         }
+        TextButton(onClick = { recuperar = true }) { Text("Recuperar contraseña") }
         TextButton(onClick = onIrRegistro) {
             Text("¿No tienes cuenta? Regístrate")
         }
+    }
+    if (recuperar) RecuperarCuentaDialog(cuentas, correo) {
+        recuperar = false
+        if (it) Toast.makeText(contextoParaToast, "Contraseña actualizada", Toast.LENGTH_SHORT).show()
     }
 }
 
 // Registro
 @Composable
-fun RegistroScreen(dao: UsuarioDAO, onVolver: () -> Unit) {
+fun RegistroScreen(cuentas: CuentasRepository, onVolver: () -> Unit) {
     val scope = rememberCoroutineScope()
     val contexto = LocalContext.current
 
     var nombre by rememberSaveable { mutableStateOf("") }
     var correo by rememberSaveable { mutableStateOf("") }
-    var clave by rememberSaveable { mutableStateOf("") }
-    var confirmar by rememberSaveable { mutableStateOf("") }
+    var clave by remember { mutableStateOf("") }
+    var confirmar by remember { mutableStateOf("") }
 
     var errorNombre by remember { mutableStateOf<String?>(null) }
     var errorCorreo by remember { mutableStateOf<String?>(null) }
@@ -225,14 +238,9 @@ fun RegistroScreen(dao: UsuarioDAO, onVolver: () -> Unit) {
 
                 if (!hayErrores) {
                     scope.launch {
-                        val correoLimpio = correo.trim().lowercase()
-                        if (dao.buscarPorCorreo(correoLimpio) != null) {
+                        if (!cuentas.registrar(nombre, correo, clave)) {
                             mensaje = "Ese correo ya está registrado"
                         } else {
-                            val rol = if (dao.contar() == 0) "ADMINISTRADOR" else "SOLICITANTE"
-                            dao.insertar(
-                                Usuario(nombre = nombre.trim(), correo = correoLimpio, clave = clave, rol = rol)
-                            )
                             Toast.makeText(contexto, "Cuenta creada. Inicia sesión", Toast.LENGTH_SHORT).show()
                             onVolver()
                         }
@@ -263,13 +271,17 @@ fun HomeScreen(nombre: String, onDocumentos: () -> Unit, onPerfil: () -> Unit) {
             } else {
                 "Clima no disponible"
             }
-        } catch (_: Exception) {
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: java.io.IOException) {
             estadoClima = "Clima no disponible sin conexión"
+        } catch (_: retrofit2.HttpException) {
+            estadoClima = "Open-Meteo no está disponible"
         }
     }
 
     Column(
-        modifier = Modifier.fillMaxSize().padding(16.dp),
+        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         Text("Hola, $nombre", style = MaterialTheme.typography.headlineSmall)
@@ -318,7 +330,7 @@ fun HomeScreen(nombre: String, onDocumentos: () -> Unit, onPerfil: () -> Unit) {
         )
         TarjetaAcceso(
             titulo = "Mi perfil",
-            detalle = "Revisa tus datos y cierra sesión",
+            detalle = "Edita tus datos y revisa la configuración",
             icono = Icons.Filled.Person,
             onClick = onPerfil
         )
@@ -349,9 +361,14 @@ fun TarjetaAcceso(titulo: String, detalle: String, icono: ImageVector, onClick: 
 
 // Perfil
 @Composable
-fun PerfilScreen(usuario: Usuario?, onCerrarSesion: () -> Unit) {
+fun PerfilScreen(
+    usuario: Usuario?,
+    cuentas: CuentasRepository,
+    onNombreCambiado: (String) -> Unit,
+    onCerrarSesion: () -> Unit
+) {
     Column(
-        modifier = Modifier.fillMaxSize().padding(24.dp),
+        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically)
     ) {
@@ -363,6 +380,10 @@ fun PerfilScreen(usuario: Usuario?, onCerrarSesion: () -> Unit) {
         )
         Text(usuario?.nombre ?: "", style = MaterialTheme.typography.headlineSmall)
         Text(usuario?.correo ?: "")
+        if (usuario != null) {
+            Text(RolUsuario.leer(usuario.rol).etiqueta)
+            OpcionesPerfil(usuario, cuentas, onNombreCambiado)
+        }
         Spacer(Modifier.height(16.dp))
 
         Button(

@@ -7,13 +7,17 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.lifecycle.ViewModelProvider
 import com.sistema.sistematicket.data.AppDatabase
-import com.sistema.sistematicket.model.Usuario
+import com.sistema.sistematicket.data.TicketRepository
+import com.sistema.sistematicket.network.ClienteRed
 import com.sistema.sistematicket.ui.theme.MarcelaPazTicketTheme
 import com.sistema.sistematicket.ui.theme.PantallaBase
 import com.sistema.sistematicket.ui.theme.TicketsScreen
 import com.sistema.sistematicket.ui.theme.cerrarSesion
 import com.sistema.sistematicket.utils.Sesion
+import com.sistema.sistematicket.utils.AccesoNube
+import com.sistema.sistematicket.viewmodel.TicketsViewModel
 
 class TicketsActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -30,23 +34,26 @@ class TicketsActivity : ComponentActivity() {
 
         setContent {
             MarcelaPazTicketTheme {
-                var usuario by remember { mutableStateOf<Usuario?>(null) }
+                var bandeja by remember { mutableStateOf<TicketsViewModel?>(null) }
 
                 LaunchedEffect(Unit) {
-                    usuario = db.usuarioDao().buscarPorId(Sesion.obtener(this@TicketsActivity))
+                    val usuario = db.usuarioDao().buscarPorId(Sesion.obtener(this@TicketsActivity))
+                    if (usuario == null) {
+                        cerrarSesion(this@TicketsActivity)
+                    } else {
+                        val api = ClienteRed.crearClienteTickets(AccesoNube.obtener(this@TicketsActivity))
+                        val repositorio = TicketRepository(db.ticketDao(), api, usuario)
+                        bandeja = ViewModelProvider(this@TicketsActivity, TicketsViewModel.factory(repositorio))[TicketsViewModel::class.java]
+                    }
                 }
 
                 PantallaBase(
                     titulo = "Tickets MPAZ",
                     actual = TicketsActivity::class.java
                 ) { padding ->
-                    val u = usuario
-                    if (u != null) {
+                    bandeja?.let {
                         TicketsScreen(
-                            dao = db.ticketDao(),
-                            usuarioCorreo = u.correo,
-                            usuarioNombre = u.nombre,
-                            rolUsuario = u.rol,
+                            modelo = it,
                             modifier = Modifier.padding(padding)
                         )
                     }

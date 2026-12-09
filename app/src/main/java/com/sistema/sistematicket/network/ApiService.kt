@@ -1,5 +1,7 @@
 package com.sistema.sistematicket.network
 
+import com.sistema.sistematicket.BuildConfig
+
 import okhttp3.OkHttpClient
 import retrofit2.Retrofit
 import retrofit2.converter.gson.GsonConverterFactory
@@ -39,6 +41,9 @@ interface SpringTicketApi {
 
     @DELETE("api/tickets/{codigo}")
     suspend fun eliminarTicket(@Path("codigo") codigo: String)
+
+    @GET("api/tickets/{codigo}/historial")
+    suspend fun historial(@Path("codigo") codigo: String): List<TicketEventDto>
 }
 
 interface OpenMeteoApi {
@@ -64,20 +69,33 @@ fun describirClima(code: Int): String = when (code) {
 }
 
 object ClienteRed {
-    const val URL_BACKEND = "http://127.0.0.1:8080/"
+    const val URL_BACKEND = BuildConfig.API_BASE_URL
 
     private val clienteHttp: OkHttpClient by lazy {
         OkHttpClient.Builder()
             .connectTimeout(5, TimeUnit.SECONDS)
-            .readTimeout(10, TimeUnit.SECONDS)
+            .readTimeout(15, TimeUnit.SECONDS)
             .writeTimeout(10, TimeUnit.SECONDS)
             .build()
     }
 
-    val springTicketApi: SpringTicketApi by lazy {
-        Retrofit.Builder()
+    private val apiLocal: SpringTicketApi by lazy { crearClienteTickets("") }
+
+    val springTicketApi: SpringTicketApi get() = apiLocal
+
+    fun crearClienteTickets(clave: String): SpringTicketApi {
+        val http = clienteHttp.newBuilder().apply {
+            if (URL_BACKEND.startsWith("https://") && clave.isNotBlank()) {
+                followRedirects(false)
+                addInterceptor { cadena ->
+                    val solicitud = cadena.request().newBuilder().header("X-MPAZ-Access", clave).build()
+                    cadena.proceed(solicitud)
+                }
+            }
+        }.build()
+        return Retrofit.Builder()
             .baseUrl(URL_BACKEND)
-            .client(clienteHttp)
+            .client(http)
             .addConverterFactory(GsonConverterFactory.create())
             .build()
             .create(SpringTicketApi::class.java)

@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import com.sistema.sistematicket.data.AppDatabase
+import com.sistema.sistematicket.data.CuentasRepository
 import com.sistema.sistematicket.model.Usuario
 import com.sistema.sistematicket.ui.theme.MarcelaPazTicketTheme
 import com.sistema.sistematicket.ui.theme.PantallaBase
@@ -20,7 +21,9 @@ class PerfilActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        val dao = AppDatabase.obtener(this).usuarioDao()
+        val base = AppDatabase.obtener(this)
+        val dao = base.usuarioDao()
+        val cuentas = CuentasRepository(base)
 
         setContent {
             MarcelaPazTicketTheme {
@@ -34,6 +37,8 @@ class PerfilActivity : ComponentActivity() {
                     Box(Modifier.padding(padding)) {
                         PerfilScreen(
                             usuario = usuario,
+                            cuentas = cuentas,
+                            onNombreCambiado = { nombre -> usuario = usuario?.copy(nombre = nombre) },
                             onCerrarSesion = { cerrarSesion(this@PerfilActivity) }
                         )
                     }

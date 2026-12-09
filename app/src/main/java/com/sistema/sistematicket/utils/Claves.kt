@@ -1,6 +1,6 @@
 package com.sistema.sistematicket.utils
 
-import android.util.Base64
+import java.util.Base64
 import java.security.MessageDigest
 import java.security.SecureRandom
 import javax.crypto.SecretKeyFactory
@@ -24,9 +24,13 @@ object Claves {
 
         val partes = guardada.removePrefix(PREFIJO).split(":")
         if (partes.size != 2) return false
-        val sal = Base64.decode(partes[0], Base64.NO_WRAP)
-        val esperado = Base64.decode(partes[1], Base64.NO_WRAP)
-        return MessageDigest.isEqual(esperado, derivar(clave, sal))
+        return try {
+            val sal = Base64.getDecoder().decode(partes[0])
+            val esperado = Base64.getDecoder().decode(partes[1])
+            sal.size == 16 && esperado.size == BITS / 8 && MessageDigest.isEqual(esperado, derivar(clave, sal))
+        } catch (_: IllegalArgumentException) {
+            false
+        }
     }
 
     fun necesitaActualizar(guardada: String): Boolean = !guardada.startsWith(PREFIJO)
@@ -36,5 +40,5 @@ object Claves {
         return SecretKeyFactory.getInstance("PBKDF2WithHmacSHA1").generateSecret(spec).encoded
     }
 
-    private fun codificar(bytes: ByteArray): String = Base64.encodeToString(bytes, Base64.NO_WRAP)
+    private fun codificar(bytes: ByteArray): String = Base64.getEncoder().encodeToString(bytes)
 }

@@ -49,4 +49,10 @@ object Validators {
         if (limpio.length > 3000) return "Máximo 3000 caracteres"
         return null
     }
+
+    fun ubicacionTicket(texto: String): String? {
+        if (texto.isBlank()) return "La ubicación es obligatoria"
+        if (texto.trim().length > 120) return "Máximo 120 caracteres"
+        return null
+    }
 }

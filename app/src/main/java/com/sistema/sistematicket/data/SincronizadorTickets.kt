@@ -1,6 +1,7 @@
 package com.sistema.sistematicket.data
 
 import com.sistema.sistematicket.model.Ticket
+import com.sistema.sistematicket.model.RolUsuario
 import com.sistema.sistematicket.network.ClienteRed
 import com.sistema.sistematicket.network.TicketEventDto
 import com.sistema.sistematicket.network.TicketPayloadDto
@@ -10,7 +11,6 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import retrofit2.HttpException
 import java.io.IOException
-import android.util.Log
 
 // Convierte un ticket de Room al formato que espera el backend
 fun Ticket.aPayload(eventoDescripcion: String, autorEvento: String): TicketPayloadDto {
@@ -22,12 +22,14 @@ fun Ticket.aPayload(eventoDescripcion: String, autorEvento: String): TicketPaylo
         descripcion = descripcion,
         categoria = categoria,
         ubicacion = ubicacion,
+        fotoBase64 = fotoBase64,
         prioridad = prioridad,
         estado = estado,
         asignadoA = asignadoA,
         comentario = comentario,
         creadoEn = creadoEn,
         actualizadoEn = actualizadoEn,
+        evidenciaBase64 = evidenciaBase64,
         historial = listOf(
             TicketEventDto(
                 estado = estado,
@@ -55,9 +57,13 @@ fun TicketPayloadDto.aTicketLocal(): Ticket {
         comentario = comentario ?: "",
         creadoEn = creadoEn,
         actualizadoEn = actualizadoEn,
-        sincronizado = true
+        sincronizado = true,
+        fotoBase64 = fotoBase64,
+        evidenciaBase64 = evidenciaBase64
     )
 }
+
+enum class ResultadoSync { AL_DIA, SIN_RED, SIN_ACCESO, ERROR }
 
 object SincronizadorTickets {
 
@@ -66,31 +72,24 @@ object SincronizadorTickets {
     suspend fun sincronizar(
         dao: TicketDAO, rol: String, correo: String, autor: String,
         api: SpringTicketApi? = null
-    ) {
-        candado.withLock {
-            val servicio = api ?: try {
-                ClienteRed.springTicketApi
-            } catch (e: Exception) {
-                Log.e("SYNC", "No se pudo crear el cliente Retrofit", e)
-                return
-            }
-            Log.d("SYNC", "sincronizar() iniciado para $correo")
-            val hayConexion = enviarPendientes(dao, autor, servicio)
-            if (hayConexion) {
-                try {
-                    descargar(dao, rol, correo, servicio)
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    Log.e("SYNC", "Falló la descarga", e)
-                }
-            }
+    ): ResultadoSync = candado.withLock {
+        val servicio = api ?: ClienteRed.springTicketApi
+        val perfil = RolUsuario.leer(rol)
+        try {
+            enviarPendientes(dao, autor, servicio)
+            descargar(dao, perfil, correo, servicio)
+            ResultadoSync.AL_DIA
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: HttpException) {
+            if (e.code() == 401 || e.code() == 403) ResultadoSync.SIN_ACCESO else ResultadoSync.ERROR
+        } catch (_: IOException) {
+            ResultadoSync.SIN_RED
         }
     }
 
-    private suspend fun enviarPendientes(dao: TicketDAO, autor: String, api: SpringTicketApi): Boolean {
+    private suspend fun enviarPendientes(dao: TicketDAO, autor: String, api: SpringTicketApi) {
         for (t in dao.listarPendientes()) {
-            try {
                 if (t.eliminado) {
                     try {
                         api.eliminarTicket(t.codigo)
@@ -104,7 +103,15 @@ object SincronizadorTickets {
                     else t.comentario.ifBlank { "Actualización de ticket" }
                     val quien = if (esNuevo) t.solicitanteNombre else autor
 
-                    val respuesta = api.crearTicket(t.aPayload(evento, quien))
+                    val payload = t.aPayload(evento, quien)
+                    val respuesta = if (esNuevo) api.crearTicket(payload) else {
+                        try {
+                            api.actualizarTicket(t.codigo, payload)
+                        } catch (e: HttpException) {
+                            if (e.code() != 404) throw e
+                            api.crearTicket(payload)
+                        }
+                    }
 
                     if (respuesta.actualizadoEn > t.actualizadoEn) {
                         dao.actualizar(respuesta.aTicketLocal().copy(id = t.id))
@@ -112,26 +119,13 @@ object SincronizadorTickets {
                         dao.marcarSincronizado(t.codigo, t.actualizadoEn)
                     }
                 }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: IOException) {
-                Log.e("SYNC", "Sin conexión: ${e.javaClass.simpleName}: ${e.message}")
-                return false
-            } catch (e: Exception) {
-                if (e is HttpException) {
-                    Log.e("SYNC", "Servidor rechazó ${t.codigo}: HTTP ${e.code()} ${e.response()?.errorBody()?.string()}")
-                } else {
-                    Log.e("SYNC", "Error enviando ${t.codigo}", e)
-                }
-            }
         }
-        return true
     }
 
-    private suspend fun descargar(dao: TicketDAO, rol: String, correo: String, api: SpringTicketApi) {
+    private suspend fun descargar(dao: TicketDAO, rol: RolUsuario, correo: String, api: SpringTicketApi) {
         val remotos = when (rol) {
-            "ADMINISTRADOR" -> api.listarTickets()
-            "RESPONSABLE" ->
+            RolUsuario.ADMINISTRADOR, RolUsuario.COORDINADOR -> api.listarTickets()
+            RolUsuario.RESPONSABLE ->
                 (api.listarTickets(asignadoA = correo) + api.listarTickets(solicitanteCorreo = correo))
                     .distinctBy { it.codigo }
             else -> api.listarTickets(solicitanteCorreo = correo)
@@ -150,16 +144,10 @@ object SincronizadorTickets {
         }
 
         for (local in locales.values) {
-            if (local.sincronizado && local.codigo !in codigosRemotos && local.enAlcance(rol, correo)) {
+            if (local.sincronizado && local.codigo !in codigosRemotos && rol.puedeVer(local, correo)) {
                 dao.eliminarPorCodigo(local.codigo)
             }
         }
     }
 
-    private fun Ticket.enAlcance(rol: String, correo: String): Boolean = when (rol) {
-        "ADMINISTRADOR" -> true
-        "RESPONSABLE" -> asignadoA.equals(correo, ignoreCase = true) ||
-                solicitanteCorreo.equals(correo, ignoreCase = true)
-        else -> solicitanteCorreo.equals(correo, ignoreCase = true)
-    }
 }

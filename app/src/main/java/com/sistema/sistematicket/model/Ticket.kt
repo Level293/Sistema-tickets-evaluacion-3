@@ -25,5 +25,7 @@ data class Ticket(
     val creadoEn: Long = System.currentTimeMillis(),
     val actualizadoEn: Long = System.currentTimeMillis(),
     val sincronizado: Boolean = false,
-    val eliminado: Boolean = false
+    val eliminado: Boolean = false,
+    val fotoBase64: String? = null,
+    val evidenciaBase64: String? = null
 )

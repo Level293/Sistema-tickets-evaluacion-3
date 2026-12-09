@@ -3,7 +3,11 @@ package com.sistema.sistematicket.ui.theme
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Network
-import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -12,332 +16,98 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Error
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.sistema.sistematicket.data.SincronizadorTickets
-import com.sistema.sistematicket.data.TicketDAO
+import com.sistema.sistematicket.model.RolUsuario
 import com.sistema.sistematicket.model.Ticket
+import com.sistema.sistematicket.utils.TicketPhotoUtils
 import com.sistema.sistematicket.utils.Validators
+import com.sistema.sistematicket.viewmodel.TicketsViewModel
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import java.util.UUID
+import kotlinx.coroutines.withContext
+import java.io.IOException
+import java.text.DateFormat
+import java.util.Date
 
-private val categoriasTicket = listOf("Infraestructura", "Tecnología", "Mobiliario", "Otra")
-private val ubicacionesEscuela = listOf(
-    "Sala de clases", "Biblioteca", "Laboratorio", "Sala sensorial",
-    "CIEMP", "Patio", "Baños", "Oficina / Administración", "Huerto"
-)
-private val estadosTicket = listOf(
-    "Pendiente", "Revisado", "Asignado", "En proceso", "Solucionado", "Cerrado", "Cancelado"
-)
-private val prioridadesTicket = listOf("Baja", "Media", "Alta")
+private val categorias = listOf("Infraestructura", "Tecnología", "Mobiliario", "Otra")
+private val prioridades = listOf("Baja", "Media", "Alta", "Urgente")
+private val estados = listOf("Pendiente", "Revisado", "Asignado", "En proceso", "Solucionado", "Cerrado", "Cancelado")
+private val ubicaciones = listOf("Sala de clases", "Biblioteca", "Laboratorio", "Sala sensorial",
+    "CIEMP", "Patio", "Baños", "Oficina / Administración", "Huerto")
 
 @Composable
-fun TicketsScreen(
-    dao: TicketDAO,
-    usuarioCorreo: String,
-    usuarioNombre: String,
-    rolUsuario: String = "SOLICITANTE",
-    modifier: Modifier = Modifier
-) {
+fun TicketsScreen(modelo: TicketsViewModel, modifier: Modifier = Modifier) {
+    val ui by modelo.ui.collectAsState()
+    var filtro by rememberSaveable { mutableStateOf("Todos") }
+    var creando by rememberSaveable { mutableStateOf(false) }
+    var editando by remember { mutableStateOf<Ticket?>(null) }
+    var eliminando by remember { mutableStateOf<Ticket?>(null) }
     val contexto = LocalContext.current
     val scope = rememberCoroutineScope()
 
-    val rol = rolUsuario.uppercase()
-    val puedeGestionar = rol == "ADMINISTRADOR" || rol == "RESPONSABLE"
-    val puedeEliminar = rol == "ADMINISTRADOR"
-
-    var tickets by remember { mutableStateOf(listOf<Ticket>()) }
-    var filtroEstado by rememberSaveable { mutableStateOf("Todos") }
-
-    var mostrarFormulario by rememberSaveable { mutableStateOf(false) }
-    var titulo by rememberSaveable { mutableStateOf("") }
-    var descripcion by rememberSaveable { mutableStateOf("") }
-    var categoria by rememberSaveable { mutableStateOf(categoriasTicket.first()) }
-    var ubicacion by rememberSaveable { mutableStateOf(ubicacionesEscuela.first()) }
-    var prioridad by rememberSaveable { mutableStateOf("Media") }
-    var guardando by remember { mutableStateOf(false) }
-
-    var ticketEditando by remember { mutableStateOf<Ticket?>(null) }
-    var ticketPorEliminar by remember { mutableStateOf<Ticket?>(null) }
-
-    // Lee los tickets desde Room según el rol del usuario
-    suspend fun cargarLocal() {
-        tickets = when (rol) {
-            "ADMINISTRADOR" -> dao.listarTodos()
-            "RESPONSABLE" -> dao.listarParaResponsable(usuarioCorreo)
-            else -> dao.listarPorSolicitante(usuarioCorreo)
-        }
-    }
-
-    // Sube los cambios pendientes al backend y luego descarga lo que haya allá
-    suspend fun sincronizar() {
-        SincronizadorTickets.sincronizar(
-            dao = dao,
-            rol = rol,
-            correo = usuarioCorreo,
-            autor = usuarioNombre.ifBlank { usuarioCorreo }
-        )
-        cargarLocal()
-    }
-
-    // Al abrir la pantalla
-    LaunchedEffect(usuarioCorreo, rol) {
-        cargarLocal()
-        sincronizar()
-    }
-
-    // Cuando vuelve la conexión a internet, envía lo que quedó pendiente
-    DisposableEffect(usuarioCorreo, rol) {
-        val cm = contexto.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+    LaunchedEffect(modelo) { modelo.recargar() }
+    DisposableEffect(modelo) {
+        val conexion = contexto.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
         val callback = object : ConnectivityManager.NetworkCallback() {
             override fun onAvailable(network: Network) {
-                scope.launch { sincronizar() }
+                scope.launch { modelo.recargar() }
             }
         }
-        try {
-            cm?.registerDefaultNetworkCallback(callback)
-        } catch (_: Exception) {
-            // Sin el permiso ACCESS_NETWORK_STATE solo se sincroniza al abrir la pantalla
+        val registrado = try {
+            conexion?.registerDefaultNetworkCallback(callback)
+            conexion != null
+        } catch (_: SecurityException) {
+            false
         }
         onDispose {
-            try {
-                cm?.unregisterNetworkCallback(callback)
-            } catch (_: Exception) {
-            }
+            if (registrado) conexion?.unregisterNetworkCallback(callback)
         }
-    }
-
-    val ticketsFiltrados = if (filtroEstado == "Todos") {
-        tickets
-    } else {
-        tickets.filter { it.estado.equals(filtroEstado, ignoreCase = true) }
     }
 
     Column(
-        modifier = modifier
-            .fillMaxSize()
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        Button(
-            onClick = { mostrarFormulario = !mostrarFormulario },
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(48.dp)
-        ) {
-            Icon(Icons.Filled.Add, contentDescription = null)
-            Spacer(Modifier.width(6.dp))
-            Text(
-                text = if (mostrarFormulario) "Ocultar formulario" else "Nuevo ticket",
-                maxLines = 1,
-                softWrap = false
-            )
-        }
-
-        if (mostrarFormulario) {
-            Card(
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
-            ) {
-                Column(
-                    modifier = Modifier.padding(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    OutlinedTextField(
-                        value = titulo,
-                        onValueChange = { titulo = it },
-                        label = { Text("Título (mín. 4 caracteres)") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    OutlinedTextField(
-                        value = descripcion,
-                        onValueChange = { descripcion = it },
-                        label = { Text("Descripción (mín. 10 caracteres)") },
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    Text("Categoria Problema", style = MaterialTheme.typography.labelLarge)
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        categoriasTicket.take(2).forEach { cat ->
-                            FilterChip(
-                                selected = categoria == cat,
-                                onClick = { categoria = cat },
-                                label = { Text(cat, maxLines = 1, softWrap = false) }
-                            )
-                        }
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        categoriasTicket.drop(2).forEach { cat ->
-                            FilterChip(
-                                selected = categoria == cat,
-                                onClick = { categoria = cat },
-                                label = { Text(cat, maxLines = 1, softWrap = false) }
-                            )
-                        }
-                    }
-
-                    Text("Prioridad Problema", style = MaterialTheme.typography.labelLarge)
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        prioridadesTicket.forEach { prio ->
-                            FilterChip(
-                                selected = prioridad == prio,
-                                onClick = { prioridad = prio },
-                                label = { Text(prio, maxLines = 1, softWrap = false) }
-                            )
-                        }
-                    }
-
-                    Text("Ubicación en la escuela", style = MaterialTheme.typography.labelLarge)
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        items(ubicacionesEscuela) { lugar ->
-                            FilterChip(
-                                selected = ubicacion == lugar,
-                                onClick = { ubicacion = lugar },
-                                label = { Text(lugar, maxLines = 1, softWrap = false) }
-                            )
-                        }
-                    }
-                    OutlinedTextField(
-                        value = ubicacion,
-                        onValueChange = { ubicacion = it },
-                        label = { Text("Ubicación manual en la escuela") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-
-                    Button(
-                        enabled = !guardando,
-                        onClick = {
-                            val errTitulo = Validators.tituloTicket(titulo)
-                            val errDesc = Validators.descripcionTicket(descripcion)
-                            if (errTitulo != null || errDesc != null || ubicacion.isBlank()) {
-                                Toast.makeText(
-                                    contexto,
-                                    errTitulo ?: errDesc ?: "La ubicación es obligatoria",
-                                    Toast.LENGTH_SHORT
-                                ).show()
-                                return@Button
-                            }
-                            guardando = true
-                            scope.launch {
-                                try {
-                                    val ahora = System.currentTimeMillis()
-                                    val codigo = "MP-" + UUID.randomUUID().toString().take(8).uppercase()
-                                    dao.insertar(
-                                        Ticket(
-                                            codigo = codigo,
-                                            solicitanteCorreo = usuarioCorreo,
-                                            solicitanteNombre = usuarioNombre.ifBlank { "Funcionario" },
-                                            titulo = titulo.trim(),
-                                            descripcion = descripcion.trim(),
-                                            categoria = categoria,
-                                            ubicacion = ubicacion.trim(),
-                                            prioridad = prioridad,
-                                            estado = "Pendiente",
-                                            creadoEn = ahora,
-                                            actualizadoEn = ahora,
-                                            sincronizado = false
-                                        )
-                                    )
-                                    titulo = ""
-                                    descripcion = ""
-                                    prioridad = "Media"
-                                    mostrarFormulario = false
-                                    cargarLocal()
-
-                                    //intenta cargar, si no hay conexion queda pendiente
-                                    sincronizar()
-                                    val enviado = dao.buscarPorCodigo(codigo)?.sincronizado == true
-                                    Toast.makeText(
-                                        contexto,
-                                        if (enviado) "Ticket $codigo enviado"
-                                        else "Guardado en el teléfono. Se enviará cuando haya conexión",
-                                        Toast.LENGTH_SHORT
-                                    ).show()
-                                } finally {
-                                    guardando = false
-                                }
-                            }
-                        },
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text("Registrar ticket", maxLines = 1, softWrap = false)
-                    }
-                }
+        Text("Solicitudes de mantención", style = MaterialTheme.typography.titleLarge)
+        Text(modelo.rol.etiqueta, style = MaterialTheme.typography.labelLarge)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = { creando = true }, enabled = !ui.trabajando) {
+                Icon(Icons.Filled.Add, contentDescription = null)
+                Spacer(Modifier.width(6.dp))
+                Text("Nuevo ticket")
             }
+            OutlinedButton(onClick = modelo::recargar, enabled = !ui.trabajando) { Text("Sincronizar") }
         }
+        AnimatedVisibility(ui.trabajando) { LinearProgressIndicator(Modifier.fillMaxWidth()) }
+        if (ui.mensaje.isNotBlank()) Text(ui.mensaje, style = MaterialTheme.typography.bodySmall)
+        OpcionesTicket(listOf("Todos") + estados, filtro) { filtro = it }
 
-        LazyRow(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            items(listOf("Todos") + estadosTicket) { estado ->
-                FilterChip(
-                    selected = filtroEstado == estado,
-                    onClick = { filtroEstado = estado },
-                    label = {
-                        Text(
-                            text = estado,
-                            maxLines = 1,
-                            softWrap = false,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                )
-            }
-        }
-
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxWidth()
-                .weight(1f),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            items(ticketsFiltrados, key = { it.codigo }) { ticket ->
-                Card(
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Text("${ticket.codigo} · ${ticket.titulo}", style = MaterialTheme.typography.titleMedium)
-                        Text("${ticket.categoria} · ${ticket.ubicacion}")
-                        Text("Estado: ${ticket.estado} · Prioridad: ${ticket.prioridad}")
-                        if (!ticket.asignadoA.isNullOrBlank()) {
-                            Text("Asignado a: ${ticket.asignadoA}", style = MaterialTheme.typography.bodySmall)
-                        }
-                        if (ticket.comentario.isNotBlank()) {
-                            Text("Comentario: ${ticket.comentario}", style = MaterialTheme.typography.bodySmall)
-                        }
-                        if (!ticket.sincronizado) {
-                            Text(
-                                "Pendiente de enviar al servidor",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.secondary
-                            )
-                        }
-                        if (puedeGestionar || puedeEliminar) {
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                if (puedeGestionar) {
-                                    OutlinedButton(onClick = { ticketEditando = ticket }) {
-                                        Text("Gestionar", maxLines = 1, softWrap = false)
-                                    }
-                                }
-                                if (puedeEliminar) {
-                                    TextButton(onClick = { ticketPorEliminar = ticket }) {
-                                        Text("Eliminar", maxLines = 1, softWrap = false)
-                                    }
-                                }
+        val visibles = ui.tickets.filter { filtro == "Todos" || filtro.equals(it.estado, ignoreCase = true) }
+        if (visibles.isEmpty() && !ui.trabajando) Text("No hay tickets para este filtro.")
+        LazyColumn(Modifier.fillMaxWidth().weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(visibles, key = { it.codigo }) { ticket ->
+                Card(Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(ticket.titulo, style = MaterialTheme.typography.titleMedium)
+                        Text("${ticket.codigo} · ${ticket.categoria} · ${ticket.ubicacion}")
+                        Text("${ticket.estado} · Prioridad ${ticket.prioridad}")
+                        ticket.asignadoA?.let { Text("Asignado a: $it", style = MaterialTheme.typography.bodySmall) }
+                        if (!ticket.sincronizado) Text("Pendiente de sincronizar", color = MaterialTheme.colorScheme.secondary)
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            TextButton(onClick = { modelo.abrirDetalle(ticket) }) { Text("Ver detalle") }
+                            if (modelo.puedeEditar(ticket)) {
+                                TextButton(onClick = { editando = ticket }, enabled = !ui.trabajando) { Text("Gestionar") }
+                            }
+                            if (modelo.rol.elimina) {
+                                TextButton(onClick = { eliminando = ticket }, enabled = !ui.trabajando) { Text("Eliminar") }
                             }
                         }
                     }
@@ -346,108 +116,169 @@ fun TicketsScreen(
         }
     }
 
-    // Confirmación antes de eliminar
-    val porEliminar = ticketPorEliminar
-    if (porEliminar != null && puedeEliminar) {
+    if (creando) FormularioTicket(modelo) { creando = false }
+    editando?.let { ticket -> EditarTicket(ticket, modelo) { editando = null } }
+    eliminando?.let { ticket ->
         AlertDialog(
-            onDismissRequest = { ticketPorEliminar = null },
+            onDismissRequest = { eliminando = null },
             title = { Text("Eliminar ticket") },
-            text = { Text("¿Seguro que quieres eliminar ${porEliminar.codigo}?") },
-            confirmButton = {
-                TextButton(onClick = {
-                    ticketPorEliminar = null
-                    scope.launch {
-                        dao.marcarEliminado(porEliminar.codigo, System.currentTimeMillis())
-                        cargarLocal()
-                        sincronizar()
-                    }
-                }) {
-                    Text("Eliminar")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { ticketPorEliminar = null }) {
-                    Text("Cancelar")
-                }
-            }
+            text = { Text("¿Eliminar ${ticket.codigo}?") },
+            confirmButton = { TextButton(onClick = { modelo.eliminar(ticket); eliminando = null }) { Text("Eliminar") } },
+            dismissButton = { TextButton(onClick = { eliminando = null }) { Text("Cancelar") } }
         )
     }
-
-    val actual = ticketEditando
-    if (actual != null && puedeGestionar) {
-        var estadoEdit by remember(actual.codigo) { mutableStateOf(actual.estado) }
-        var prioridadEdit by remember(actual.codigo) { mutableStateOf(actual.prioridad) }
-        var asignadoEdit by remember(actual.codigo) { mutableStateOf(actual.asignadoA ?: "") }
-        var comentarioEdit by remember(actual.codigo) { mutableStateOf(actual.comentario) }
-
+    ui.detalle?.let { ticket ->
         AlertDialog(
-            onDismissRequest = { ticketEditando = null },
-            title = { Text("Actualizar ${actual.codigo}") },
+            onDismissRequest = modelo::cerrarDetalle,
+            title = { Text(ticket.titulo) },
             text = {
-                Column(
-                    modifier = Modifier.verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Text("Estado", style = MaterialTheme.typography.labelLarge)
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        items(estadosTicket) { estado ->
-                            FilterChip(
-                                selected = estadoEdit.equals(estado, ignoreCase = true),
-                                onClick = { estadoEdit = estado },
-                                label = { Text(estado, maxLines = 1, softWrap = false) }
-                            )
-                        }
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(ticket.descripcion)
+                    if (ticket.comentario.isNotBlank()) Text("Comentario: ${ticket.comentario}")
+                    FotoTicket(ticket.fotoBase64)
+                    FotoTicket(ticket.evidenciaBase64)
+                    Text("Historial", style = MaterialTheme.typography.titleSmall)
+                    if (ui.estadoHistorial.isNotBlank()) Text(ui.estadoHistorial)
+                    if (ui.historial.isEmpty() && ui.estadoHistorial.isBlank()) Text("Todavía no hay movimientos.")
+                    ui.historial.forEach { evento ->
+                        val fecha = DateFormat.getDateTimeInstance().format(Date(evento.fecha))
+                        Text("${evento.estado} · ${evento.descripcion}\n${evento.autor} · $fecha")
                     }
-
-                    Text("Prioridad", style = MaterialTheme.typography.labelLarge)
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        prioridadesTicket.forEach { prio ->
-                            FilterChip(
-                                selected = prioridadEdit.equals(prio, ignoreCase = true),
-                                onClick = { prioridadEdit = prio },
-                                label = { Text(prio, maxLines = 1, softWrap = false) }
-                            )
-                        }
-                    }
-
-                    OutlinedTextField(
-                        value = asignadoEdit,
-                        onValueChange = { asignadoEdit = it },
-                        label = { Text("Asignado a (correo)") },
-                        singleLine = true
-                    )
-                    OutlinedTextField(
-                        value = comentarioEdit,
-                        onValueChange = { comentarioEdit = it },
-                        label = { Text("Comentario") }
-                    )
                 }
             },
-            confirmButton = {
-                TextButton(onClick = {
-                    val editado = actual.copy(
-                        estado = estadoEdit,
-                        prioridad = prioridadEdit,
-                        asignadoA = asignadoEdit.trim().ifBlank { null },
-                        comentario = comentarioEdit.trim(),
-                        actualizadoEn = System.currentTimeMillis(),
-                        sincronizado = false
-                    )
-                    scope.launch {
-                        dao.actualizar(editado)
-                        ticketEditando = null
-                        cargarLocal()
-                        sincronizar()
-                    }
-                }) {
-                    Text("Guardar")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { ticketEditando = null }) {
-                    Text("Cancelar")
+            confirmButton = { TextButton(onClick = modelo::cerrarDetalle) { Text("Cerrar") } }
+        )
+    }
+}
+
+@Composable
+private fun FormularioTicket(modelo: TicketsViewModel, onCerrar: () -> Unit) {
+    var titulo by rememberSaveable { mutableStateOf("") }
+    var descripcion by rememberSaveable { mutableStateOf("") }
+    var ubicacion by rememberSaveable { mutableStateOf("") }
+    var categoria by rememberSaveable { mutableStateOf(categorias.first()) }
+    var prioridad by rememberSaveable { mutableStateOf("Media") }
+    var foto by remember { mutableStateOf<String?>(null) }
+    var fotoError by remember { mutableStateOf<String?>(null) }
+    var preparandoFoto by remember { mutableStateOf(false) }
+    var revisado by rememberSaveable { mutableStateOf(false) }
+    val errores = if (revisado) TicketsViewModel.validar(titulo, descripcion, ubicacion) else null
+    val contexto = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val selector = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) {
+            preparandoFoto = true
+            fotoError = null
+            scope.launch {
+                try {
+                    foto = withContext(Dispatchers.IO) { TicketPhotoUtils.comprimir(contexto, uri) }
+                    if (foto == null) fotoError = "No se pudo preparar esta foto."
+                } catch (_: IOException) {
+                    fotoError = "No se pudo leer la imagen."
+                } catch (_: SecurityException) {
+                    fotoError = "El selector no pudo abrir esta imagen."
+                } finally {
+                    preparandoFoto = false
                 }
             }
-        )
+        }
+    }
+    AlertDialog(
+        onDismissRequest = onCerrar,
+        title = { Text("Nuevo ticket") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                DatoTicket("Título", titulo, { titulo = it }, errores?.titulo)
+                DatoTicket("Descripción", descripcion, { descripcion = it }, errores?.descripcion, multilinea = true)
+                Text("Categoría")
+                OpcionesTicket(categorias, categoria) { categoria = it }
+                Text("Ubicación")
+                OpcionesTicket(ubicaciones, ubicacion) { ubicacion = it }
+                DatoTicket("Lugar exacto", ubicacion, { ubicacion = it }, errores?.ubicacion)
+                Text("Prioridad")
+                OpcionesTicket(prioridades, prioridad) { prioridad = it }
+                OutlinedButton(
+                    enabled = !preparandoFoto,
+                    onClick = { selector.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
+                ) { Text(if (foto == null) "Adjuntar foto" else "Cambiar foto") }
+                fotoError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                FotoTicket(foto)
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = !preparandoFoto, onClick = {
+                revisado = true
+                if (!modelo.crear(titulo, descripcion, categoria, ubicacion, prioridad, foto).hayErrores) onCerrar()
+            }) { Text("Registrar ticket") }
+        },
+        dismissButton = { TextButton(onClick = onCerrar) { Text("Cancelar") } }
+    )
+}
+
+@Composable
+private fun EditarTicket(ticket: Ticket, modelo: TicketsViewModel, onCerrar: () -> Unit) {
+    var estado by remember(ticket.codigo) { mutableStateOf(ticket.estado) }
+    var prioridad by remember(ticket.codigo) { mutableStateOf(ticket.prioridad) }
+    var asignado by remember(ticket.codigo) { mutableStateOf(ticket.asignadoA.orEmpty()) }
+    var comentario by remember(ticket.codigo) { mutableStateOf(ticket.comentario) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var errorComentario by remember { mutableStateOf<String?>(null) }
+
+    AlertDialog(
+        onDismissRequest = onCerrar,
+        title = { Text("Actualizar ${ticket.codigo}") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Estado")
+                val permitidos = if (modelo.rol.asigna) estados else listOf(ticket.estado, "En proceso", "Solucionado").distinct()
+                OpcionesTicket(permitidos, estado) { estado = it; error = null }
+                if (modelo.rol.asigna) {
+                    Text("Prioridad")
+                    OpcionesTicket(prioridades, prioridad) { prioridad = it }
+                    DatoTicket("Correo del responsable", asignado, { asignado = it; error = null }, error)
+                }
+                DatoTicket("Comentario", comentario, { comentario = it; errorComentario = null }, errorComentario, multilinea = true)
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                error = if (modelo.rol.asigna && (asignado.isNotBlank() || estado == "Asignado")) Validators.correo(asignado) else null
+                errorComentario = if (comentario.length > 2000) "Máximo 2000 caracteres" else null
+                if (error == null && errorComentario == null) {
+                    modelo.actualizar(ticket, estado, prioridad, asignado.trim().lowercase().ifBlank { null }, comentario.trim())
+                    onCerrar()
+                }
+            }) { Text("Guardar") }
+        },
+        dismissButton = { TextButton(onClick = onCerrar) { Text("Cancelar") } }
+    )
+}
+
+@Composable
+private fun OpcionesTicket(opciones: List<String>, seleccion: String, onElegir: (String) -> Unit) {
+    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        items(opciones) { valor ->
+            FilterChip(seleccion.equals(valor, ignoreCase = true), { onElegir(valor) }, { Text(valor) })
+        }
+    }
+}
+
+@Composable
+private fun DatoTicket(titulo: String, valor: String, onCambio: (String) -> Unit, error: String?, multilinea: Boolean = false) {
+    OutlinedTextField(
+        value = valor, onValueChange = onCambio, label = { Text(titulo) }, singleLine = !multilinea,
+        isError = error != null, supportingText = { if (error != null) Text(error) },
+        trailingIcon = { if (error != null) Icon(Icons.Filled.Error, contentDescription = "Error") },
+        modifier = Modifier.fillMaxWidth()
+    )
+}
+
+@Composable
+private fun FotoTicket(foto: String?) {
+    val bitmap by produceState(initialValue = null as android.graphics.Bitmap?, key1 = foto) {
+        value = withContext(Dispatchers.Default) { TicketPhotoUtils.decodificar(foto) }
+    }
+    bitmap?.let {
+        Image(it.asImageBitmap(), "Fotografía del ticket", Modifier.fillMaxWidth().height(150.dp), contentScale = ContentScale.Fit)
     }
 }
