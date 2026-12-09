@@ -17,6 +17,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import com.sistema.sistematicket.data.AppDatabase
 import com.sistema.sistematicket.data.CuentasRepository
+import com.sistema.sistematicket.network.CuentasNube
 import com.sistema.sistematicket.ui.theme.LoginScreen
 import com.sistema.sistematicket.ui.theme.MarcelaPazTicketTheme
 import com.sistema.sistematicket.ui.theme.abrir
@@ -29,7 +30,7 @@ class MainActivity : ComponentActivity() {
 
         enableEdgeToEdge()
         val base = AppDatabase.obtener(this)
-        val cuentas = CuentasRepository(base)
+        val cuentas = CuentasRepository(base, CuentasNube(this))
 
         setContent {
             MarcelaPazTicketTheme {

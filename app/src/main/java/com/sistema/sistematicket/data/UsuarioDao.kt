@@ -27,6 +27,9 @@ interface UsuarioDAO {
     @Query("UPDATE usuarios SET nombre = :nombre WHERE id = :id")
     suspend fun actualizarNombre(id: Int, nombre: String)
 
+    @Query("UPDATE usuarios SET nombre = :nombre, rol = :rol, clave = :clave, recuperacionHash = NULL WHERE id = :id")
+    suspend fun actualizarDesdeNube(id: Int, nombre: String, rol: String, clave: String)
+
     @Query("UPDATE usuarios SET recuperacionHash = :hash WHERE id = :id")
     suspend fun actualizarRecuperacion(id: Int, hash: String)
 

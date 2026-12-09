@@ -79,20 +79,23 @@ object ClienteRed {
             .build()
     }
 
-    private val apiLocal: SpringTicketApi by lazy { crearClienteTickets { "" } }
+    private val apiLocal: SpringTicketApi by lazy { crearClienteTickets({ "" }) }
 
     val springTicketApi: SpringTicketApi get() = apiLocal
 
-    fun crearClienteTickets(claveActual: () -> String): SpringTicketApi {
+    fun crearClienteTickets(claveActual: () -> String, tokenActual: () -> String? = { null }): SpringTicketApi {
         val http = clienteHttp.newBuilder().apply {
-            if (URL_BACKEND.startsWith("https://")) {
-                followRedirects(false)
-                addInterceptor { cadena ->
+            followRedirects(false)
+            addInterceptor { cadena ->
+                val solicitud = cadena.request().newBuilder()
+                val token = tokenActual()
+                if (token != null) {
+                    solicitud.header("Authorization", "Bearer $token")
+                } else if (URL_BACKEND.startsWith("https://")) {
                     val clave = claveActual()
-                    val solicitud = cadena.request().newBuilder()
                     if (clave.isNotBlank()) solicitud.header("X-MPAZ-Access", clave)
-                    cadena.proceed(solicitud.build())
                 }
+                cadena.proceed(solicitud.build())
             }
         }.build()
         return Retrofit.Builder()
@@ -101,6 +104,15 @@ object ClienteRed {
             .addConverterFactory(GsonConverterFactory.create())
             .build()
             .create(SpringTicketApi::class.java)
+    }
+
+    val cuentasApi: SpringCuentasApi by lazy {
+        Retrofit.Builder()
+            .baseUrl(URL_BACKEND)
+            .client(clienteHttp.newBuilder().followRedirects(false).readTimeout(45, TimeUnit.SECONDS).build())
+            .addConverterFactory(GsonConverterFactory.create())
+            .build()
+            .create(SpringCuentasApi::class.java)
     }
 
     val openMeteoApi: OpenMeteoApi by lazy {

@@ -76,20 +76,21 @@ object SincronizadorTickets {
         val servicio = api ?: ClienteRed.springTicketApi
         val perfil = RolUsuario.leer(rol)
         try {
-            enviarPendientes(dao, autor, servicio)
+            enviarPendientes(dao, perfil, correo, autor, servicio)
             descargar(dao, perfil, correo, servicio)
             ResultadoSync.AL_DIA
         } catch (e: CancellationException) {
             throw e
         } catch (e: HttpException) {
-            if (e.code() == 401 || e.code() == 403) ResultadoSync.SIN_ACCESO else ResultadoSync.ERROR
+            if (e.code() == 401) ResultadoSync.SIN_ACCESO else ResultadoSync.ERROR
         } catch (_: IOException) {
             ResultadoSync.SIN_RED
         }
     }
 
-    private suspend fun enviarPendientes(dao: TicketDAO, autor: String, api: SpringTicketApi) {
+    private suspend fun enviarPendientes(dao: TicketDAO, rol: RolUsuario, correo: String, autor: String, api: SpringTicketApi) {
         for (t in dao.listarPendientes()) {
+                if (!rol.puedeVer(t, correo)) continue
                 if (t.eliminado) {
                     try {
                         api.eliminarTicket(t.codigo)

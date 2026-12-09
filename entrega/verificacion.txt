@@ -1,7 +1,8 @@
-MPAZ Ticket 3.1
+MPAZ Ticket 4.0
 APK release con esquema de firma v2
-SHA-256: 32CFD2D1B9EF0B92D93C097169C827AE4A6C4311AEB810020F59DFD1C7068184
+SHA-256: 4C037CC1937C4B70B6A292CA315E699FB86A3E171E52CBD5EACC44F276F89873
 Certificado SHA-256: 14d84728d6f35df95f1adb356cdc55ac5277887562a0b25b7aee64cee4104d9c
-Actualización sobre la versión 3.0 y arranque verificados en Android 15, API 35
-Sincronización verificada al guardar la clave con Tickets abierto
+Actualización sobre la versión 3.1 y arranque verificados en Android 15, API 35
+Registro en Neon e inicio de sesión verificados desde un perfil limpio de Android
+Descarga del ticket anterior verificada con la sesión de la cuenta
 Android mínimo: 13, API 33

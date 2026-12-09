@@ -22,6 +22,8 @@ import com.sistema.sistematicket.model.Usuario
 import com.sistema.sistematicket.utils.AccesoNube
 import com.sistema.sistematicket.utils.Validators
 import kotlinx.coroutines.launch
+import retrofit2.HttpException
+import java.io.IOException
 
 @Composable
 fun RecuperarCuentaDialog(cuentas: CuentasRepository, correoInicial: String, onCerrar: (Boolean) -> Unit) {
@@ -61,6 +63,10 @@ fun RecuperarCuentaDialog(cuentas: CuentasRepository, correoInicial: String, onC
                         try {
                             if (cuentas.recuperar(correo, codigo.trim(), nueva)) onCerrar(true)
                             else errorCodigo = "El correo o el código no coinciden"
+                        } catch (_: IOException) {
+                            errorCodigo = "Se necesita conexión para recuperar la cuenta"
+                        } catch (_: HttpException) {
+                            errorCodigo = "No fue posible recuperar la cuenta"
                         } finally {
                             ocupado = false
                         }
@@ -72,16 +78,24 @@ fun RecuperarCuentaDialog(cuentas: CuentasRepository, correoInicial: String, onC
     )
 }
 
-private enum class OpcionPerfil { NOMBRE, CODIGO, ROLES, NUBE }
+private enum class OpcionPerfil { NOMBRE, CODIGO, ROLES, NUBE, VINCULAR }
 
 @Composable
-fun OpcionesPerfil(usuario: Usuario, cuentas: CuentasRepository, onNombreCambiado: (String) -> Unit) {
+fun OpcionesPerfil(usuario: Usuario, cuentas: CuentasRepository, onNombreCambiado: (String) -> Unit,
+                  onCuentaVinculada: () -> Unit) {
     var opcion by remember { mutableStateOf<OpcionPerfil?>(null) }
     OutlinedButton(onClick = { opcion = OpcionPerfil.NOMBRE }, modifier = Modifier.fillMaxWidth()) { Text("Editar nombre") }
     OutlinedButton(onClick = { opcion = OpcionPerfil.CODIGO }, modifier = Modifier.fillMaxWidth()) { Text("Código de recuperación") }
+    if (!cuentas.vinculada(usuario)) {
+        OutlinedButton(onClick = { opcion = OpcionPerfil.VINCULAR }, modifier = Modifier.fillMaxWidth()) {
+            Text("Guardar cuenta en Neon")
+        }
+    }
     if (RolUsuario.leer(usuario.rol) == RolUsuario.ADMINISTRADOR) {
         OutlinedButton(onClick = { opcion = OpcionPerfil.ROLES }, modifier = Modifier.fillMaxWidth()) { Text("Roles del equipo") }
-        OutlinedButton(onClick = { opcion = OpcionPerfil.NUBE }, modifier = Modifier.fillMaxWidth()) { Text("Conexión a Render") }
+        if (!cuentas.vinculada(usuario)) {
+            OutlinedButton(onClick = { opcion = OpcionPerfil.NUBE }, modifier = Modifier.fillMaxWidth()) { Text("Conexión a Render") }
+        }
     }
     val seleccion = opcion ?: return
     val contexto = LocalContext.current
@@ -99,11 +113,14 @@ fun OpcionesPerfil(usuario: Usuario, cuentas: CuentasRepository, onNombreCambiad
     var codigo by remember(seleccion) { mutableStateOf<String?>(null) }
     var error by remember(seleccion) { mutableStateOf<String?>(null) }
     var ocupado by remember(seleccion) { mutableStateOf(false) }
+    var invitacion by remember(seleccion) { mutableStateOf(cuentas.invitacionGuardada) }
+    var errorInvitacion by remember(seleccion) { mutableStateOf<String?>(null) }
     val titulo = when (seleccion) {
         OpcionPerfil.NOMBRE -> "Editar nombre"
         OpcionPerfil.CODIGO -> "Código de recuperación"
         OpcionPerfil.ROLES -> "Cambiar rol"
         OpcionPerfil.NUBE -> "Conexión a Render"
+        OpcionPerfil.VINCULAR -> "Guardar cuenta en Neon"
     }
     AlertDialog(
         onDismissRequest = { if (!ocupado) opcion = null },
@@ -130,6 +147,14 @@ fun OpcionesPerfil(usuario: Usuario, cuentas: CuentasRepository, onNombreCambiad
                     OpcionPerfil.NUBE -> {
                         Text("Usa la clave de conexión del equipo para sincronizar los tickets de este dispositivo.")
                         CampoTexto(valor, { valor = it; error = null }, "Clave de conexión", Icons.Filled.Lock, error, esClave = true)
+                    }
+                    OpcionPerfil.VINCULAR -> {
+                        Text("Podrás entrar con el mismo correo y contraseña después de reinstalar la app.")
+                        CampoTexto(valor, { valor = it; error = null }, "Contraseña actual", Icons.Filled.Lock, error, esClave = true)
+                        if (cuentas.requiereInvitacion) {
+                            CampoTexto(invitacion, { invitacion = it; errorInvitacion = null }, "Clave del equipo",
+                                Icons.Filled.Lock, errorInvitacion, esClave = true)
+                        }
                     }
                 }
             }
@@ -159,7 +184,7 @@ fun OpcionesPerfil(usuario: Usuario, cuentas: CuentasRepository, onNombreCambiad
                                     error = Validators.correo(valor)
                                     if (error == null) {
                                         if (cuentas.cambiarRol(usuario.id, valor, rol)) opcion = null
-                                        else error = "Usa el correo de otra cuenta registrada en este teléfono"
+                                        else error = "Revisa el correo y los permisos de la cuenta"
                                     }
                                 }
                                 OpcionPerfil.NUBE -> {
@@ -168,6 +193,25 @@ fun OpcionesPerfil(usuario: Usuario, cuentas: CuentasRepository, onNombreCambiad
                                         opcion = null
                                     } else error = "Usa entre 24 y 160 caracteres sin espacios"
                                 }
+                                OpcionPerfil.VINCULAR -> {
+                                    if (invitacion.isBlank() && cuentas.requiereInvitacion) {
+                                        errorInvitacion = "Ingresa la clave del equipo"
+                                    } else if (cuentas.vincular(usuario, valor, invitacion)) {
+                                        onCuentaVinculada()
+                                        opcion = null
+                                    } else {
+                                        error = "La contraseña no coincide con la cuenta"
+                                    }
+                                }
+                            }
+                        } catch (e: IOException) {
+                            error = e.message?.takeIf { it.startsWith("Vuelve a iniciar") }
+                                ?: "No se pudo conectar. Intenta de nuevo con Internet."
+                        } catch (e: HttpException) {
+                            if (seleccion == OpcionPerfil.VINCULAR && e.code() == 403) {
+                                errorInvitacion = "La clave del equipo es incorrecta"
+                            } else {
+                                error = if (e.code() == 401) "Vuelve a iniciar sesión" else "No se pudo guardar el cambio"
                             }
                         } finally {
                             ocupado = false

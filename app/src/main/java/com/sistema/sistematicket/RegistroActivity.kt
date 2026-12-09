@@ -10,6 +10,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.ui.Modifier
 import com.sistema.sistematicket.data.AppDatabase
 import com.sistema.sistematicket.data.CuentasRepository
+import com.sistema.sistematicket.network.CuentasNube
 import com.sistema.sistematicket.ui.theme.MarcelaPazTicketTheme
 import com.sistema.sistematicket.ui.theme.RegistroScreen
 
@@ -17,7 +18,7 @@ class RegistroActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        val cuentas = CuentasRepository(AppDatabase.obtener(this))
+        val cuentas = CuentasRepository(AppDatabase.obtener(this), CuentasNube(this))
 
         setContent {
             MarcelaPazTicketTheme {

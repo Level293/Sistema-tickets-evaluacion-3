@@ -42,7 +42,10 @@ class TicketsActivity : ComponentActivity() {
                     if (usuario == null) {
                         cerrarSesion(this@TicketsActivity)
                     } else {
-                        val api = ClienteRed.crearClienteTickets { AccesoNube.obtener(contexto) }
+                        val api = ClienteRed.crearClienteTickets(
+                            claveActual = { AccesoNube.obtener(contexto) },
+                            tokenActual = { AccesoNube.token(contexto, usuario.correo) }
+                        )
                         val repositorio = TicketRepository(db.ticketDao(), api, usuario)
                         bandeja = ViewModelProvider(this@TicketsActivity, TicketsViewModel.factory(repositorio))[TicketsViewModel::class.java]
                     }

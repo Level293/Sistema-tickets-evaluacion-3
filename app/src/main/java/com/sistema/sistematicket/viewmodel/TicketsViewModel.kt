@@ -104,7 +104,7 @@ class TicketsViewModel(private val repositorio: TicketRepository) : ViewModel() 
         val mensaje = when (resultado) {
             ResultadoSync.AL_DIA -> if (codigo == null) "Bandeja actualizada" else "Ticket $codigo registrado"
             ResultadoSync.SIN_RED -> "Sin conexión. Tus cambios quedan guardados en el teléfono."
-            ResultadoSync.SIN_ACCESO -> "Falta verificar la clave de conexión en Perfil."
+            ResultadoSync.SIN_ACCESO -> "Vuelve a iniciar sesión o verifica la clave de conexión en Perfil."
             ResultadoSync.ERROR -> "El servidor no aceptó todos los cambios. Reintenta más tarde."
         }
         _ui.update { it.copy(tickets = actual, mensaje = mensaje) }

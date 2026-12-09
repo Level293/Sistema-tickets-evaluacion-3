@@ -17,6 +17,7 @@ object Sesion {
     }
 
     fun cerrar(contexto: Context) {
+        AccesoNube.quitarToken(contexto)
         contexto.getSharedPreferences("sesion", Context.MODE_PRIVATE)
             .edit().remove("usuario_id").apply()
     }

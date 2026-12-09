@@ -34,9 +34,12 @@ import com.sistema.sistematicket.model.RolUsuario
 import com.sistema.sistematicket.model.Usuario
 import com.sistema.sistematicket.network.ClienteRed
 import com.sistema.sistematicket.network.describirClima
+import com.sistema.sistematicket.utils.AccesoNube
 import com.sistema.sistematicket.utils.Validators
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.CancellationException
+import retrofit2.HttpException
+import java.io.IOException
 
 // Muestra ícono, mensaje de error e ícono de error
 @Composable
@@ -139,6 +142,10 @@ fun LoginScreen(
                             val usuario = cuentas.iniciarSesion(correo, clave)
                             if (usuario != null) onLoginExitoso(usuario)
                             else mensaje = "Correo o contraseña incorrectos"
+                        } catch (_: IOException) {
+                            mensaje = "No se pudo conectar. Intenta de nuevo con Internet."
+                        } catch (_: HttpException) {
+                            mensaje = "No se pudo iniciar sesión. Intenta de nuevo."
                         } finally {
                             entrando = false
                         }
@@ -171,11 +178,15 @@ fun RegistroScreen(cuentas: CuentasRepository, onVolver: () -> Unit) {
     var correo by rememberSaveable { mutableStateOf("") }
     var clave by remember { mutableStateOf("") }
     var confirmar by remember { mutableStateOf("") }
+    var invitacion by remember { mutableStateOf(cuentas.invitacionGuardada) }
+    var administrador by rememberSaveable { mutableStateOf(false) }
+    var registrando by remember { mutableStateOf(false) }
 
     var errorNombre by remember { mutableStateOf<String?>(null) }
     var errorCorreo by remember { mutableStateOf<String?>(null) }
     var errorClave by remember { mutableStateOf<String?>(null) }
     var errorConfirmar by remember { mutableStateOf<String?>(null) }
+    var errorInvitacion by remember { mutableStateOf<String?>(null) }
     var mensaje by remember { mutableStateOf("") }
 
     Column(
@@ -221,6 +232,14 @@ fun RegistroScreen(cuentas: CuentasRepository, onVolver: () -> Unit) {
             error = errorConfirmar,
             esClave = true
         )
+        if (cuentas.requiereInvitacion) {
+            CampoTexto(invitacion, { invitacion = it; errorInvitacion = null }, "Clave del equipo",
+                Icons.Filled.Lock, errorInvitacion, esClave = true)
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Checkbox(checked = administrador, onCheckedChange = { administrador = it })
+            Text("Configurar la primera cuenta administradora")
+        }
 
         if (mensaje.isNotEmpty()) {
             Text(mensaje, color = MaterialTheme.colorScheme.error)
@@ -232,24 +251,37 @@ fun RegistroScreen(cuentas: CuentasRepository, onVolver: () -> Unit) {
                 errorCorreo = Validators.correo(correo)
                 errorClave = Validators.clave(clave)
                 errorConfirmar = Validators.confirmar(clave, confirmar)
+                errorInvitacion = if (cuentas.requiereInvitacion &&
+                    (invitacion.isBlank() || !AccesoNube.valido(invitacion))) "Ingresa la clave del equipo" else null
 
                 val hayErrores = errorNombre != null || errorCorreo != null ||
-                        errorClave != null || errorConfirmar != null
+                        errorClave != null || errorConfirmar != null || errorInvitacion != null
 
                 if (!hayErrores) {
+                    registrando = true
                     scope.launch {
-                        if (!cuentas.registrar(nombre, correo, clave)) {
-                            mensaje = "Ese correo ya está registrado"
-                        } else {
-                            Toast.makeText(contexto, "Cuenta creada. Inicia sesión", Toast.LENGTH_SHORT).show()
-                            onVolver()
+                        try {
+                            if (!cuentas.registrar(nombre, correo, clave, invitacion, administrador)) {
+                                mensaje = "Ese correo ya está registrado"
+                            } else {
+                                Toast.makeText(contexto, "Cuenta creada. Inicia sesión", Toast.LENGTH_SHORT).show()
+                                onVolver()
+                            }
+                        } catch (_: IOException) {
+                            mensaje = "No se pudo conectar. Intenta de nuevo con Internet."
+                        } catch (e: HttpException) {
+                            if (e.code() == 403) errorInvitacion = "La clave del equipo es incorrecta"
+                            else mensaje = "No se pudo completar el registro. Revisa tus datos e inténtalo otra vez."
+                        } finally {
+                            registrando = false
                         }
                     }
                 }
             },
-            modifier = Modifier.fillMaxWidth().height(52.dp)
+            modifier = Modifier.fillMaxWidth().height(52.dp),
+            enabled = !registrando
         ) {
-            Text("Registrarme")
+            Text(if (registrando) "Guardando…" else "Registrarme")
         }
         TextButton(onClick = onVolver) {
             Text("¿Ya tienes cuenta? Inicia sesión")
@@ -365,6 +397,7 @@ fun PerfilScreen(
     usuario: Usuario?,
     cuentas: CuentasRepository,
     onNombreCambiado: (String) -> Unit,
+    onCuentaVinculada: () -> Unit,
     onCerrarSesion: () -> Unit
 ) {
     Column(
@@ -382,7 +415,7 @@ fun PerfilScreen(
         Text(usuario?.correo ?: "")
         if (usuario != null) {
             Text(RolUsuario.leer(usuario.rol).etiqueta)
-            OpcionesPerfil(usuario, cuentas, onNombreCambiado)
+            OpcionesPerfil(usuario, cuentas, onNombreCambiado, onCuentaVinculada)
         }
         Spacer(Modifier.height(16.dp))
 

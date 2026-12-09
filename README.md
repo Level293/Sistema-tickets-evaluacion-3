@@ -9,16 +9,16 @@ Aplicación de la Escuela Escritora Marcela Paz para registrar y seguir solicitu
 | Solicitante | Crea reportes y consulta sus tickets. |
 | Responsable | Consulta los propios y los asignados. Actualiza el progreso y comenta en los asignados. |
 | Coordinador TI | Consulta la bandeja completa. Revisa, prioriza, asigna y cierra tickets. |
-| Administrador | Gestiona la bandeja completa, elimina tickets y administra los roles locales. |
+| Administrador | Gestiona la bandeja completa, elimina tickets y administra los roles del equipo. |
 
-La primera cuenta de una instalación queda como administrador de la demo. Las cuentas siguientes se registran como solicitante. En **Perfil → Roles del equipo**, el administrador puede actualizar cuentas registradas en el mismo equipo. Cada usuario puede cambiar su nombre y generar un código de recuperación de un solo uso desde su perfil. Ese código permite restablecer la contraseña sin correo ni conexión.
+El registro pide la clave del equipo una vez. La primera cuenta que selecciona **Configurar la primera cuenta administradora** obtiene ese rol. El registro normal crea una cuenta solicitante. En **Perfil → Roles del equipo**, el administrador puede actualizar las cuentas de Neon. Cada usuario puede cambiar su nombre y generar un código de recuperación de un solo uso. El código permite cambiar la contraseña con conexión al servidor, sin depender de un servicio de correo.
 
 ## Abrir en Android Studio
 
 1. Abre la carpeta que contiene `settings.gradle.kts`. Usa el JDK 25 de Android Studio para ejecutar Gradle e instala Android SDK 37.
 2. Selecciona un emulador o teléfono con Android 13 (API 33) o superior y ejecuta el módulo `app`.
-3. Abre la app y registra la primera cuenta. La app puede iniciar, mostrar las cuentas locales y guardar tickets en Room sin esperar a la API.
-4. En **Perfil → Conexión a Render**, ingresa la clave de conexión del equipo para sincronizar. Abre **Tickets** y pulsa **Sincronizar**. El APK de entrega usa `https://mpaz-ticket-eft-003d.onrender.com/`.
+3. Abre la app, registra tu cuenta con la clave del equipo e inicia sesión. Si actualizaste desde una versión con cuentas solo locales, abre **Perfil → Guardar cuenta en Neon** y confirma tu contraseña. Si se desinstaló esa versión, registra la cuenta una vez en la nueva app con el mismo correo para volver a consultar sus tickets.
+4. Abre **Tickets** y pulsa **Sincronizar**. Con una cuenta de Neon se usa la sesión del usuario. Tras reinstalar el APK, entra con el mismo correo y contraseña. El APK usa `https://mpaz-ticket-eft-003d.onrender.com/`.
 
 ### Arranque de respaldo en el laboratorio
 
@@ -43,6 +43,9 @@ En Android, `TicketScreen` observa el `StateFlow` de `TicketsViewModel`. `Ticket
 | Método | Ruta | Uso |
 | --- | --- | --- |
 | GET | `/api/health` | Estado del servicio y conexión a la base. |
+| POST | `/api/cuentas/registro` y `/sesion` | Registro con invitación e inicio de sesión con correo y contraseña. |
+| PUT | `/api/cuentas/perfil` y `/roles` | Guarda el perfil y asigna roles con permisos de administrador. |
+| POST | `/api/cuentas/codigo` y `/recuperar` | Emite o consume un código de recuperación de un solo uso. |
 | GET | `/api/tickets` | Bandeja y filtros opcionales por solicitante o responsable. |
 | GET | `/api/tickets/{codigo}` y `/historial` | Detalle e historial. |
 | POST | `/api/tickets` | Crea o reintenta un ticket por código. |
@@ -50,7 +53,7 @@ En Android, `TicketScreen` observa el `StateFlow` de `TicketsViewModel`. `Ticket
 | DELETE | `/api/tickets/{codigo}` | Elimina un ticket. |
 | GET | `https://api.open-meteo.com/v1/forecast` | Temperatura y condición actuales en la tarjeta de Inicio. |
 
-La clave de equipo viaja en `X-MPAZ-Access` por HTTPS al backend propio. Las cuentas y los permisos individuales de esta demo se almacenan en Room. Neon guarda tickets y movimientos. Usa usuarios, correos y fotografías ficticios en la evaluación.
+Neon guarda las cuentas, los roles, las sesiones, los tickets y su historial. Spring Boot guarda hashes con sal de las contraseñas y hashes de los tokens de sesión. El APK envía el token como `Authorization: Bearer` por HTTPS. Room conserva un perfil local y permite trabajar con los datos descargados sin conexión. Los documentos seleccionados por el usuario siguen siendo locales. Para mantener la compatibilidad durante la actualización, los APK anteriores aún pueden sincronizar con la clave de equipo. Usa correos y fotografías ficticios en la evaluación.
 
 **Recursos nativos.** En Documentos se puede tomar una foto con la cámara y seleccionar un PDF o Word con el selector del sistema. Para adjuntar una foto a un ticket se usa el selector de fotos de Android. La app usa concesiones de acceso a los archivos escogidos y el `FileProvider` para las fotos de cámara.
 
@@ -65,7 +68,7 @@ La clave de equipo viaja en `X-MPAZ-Access` por HTTPS al backend propio. Las cue
 
 JaCoCo genera su informe en `app/build/reports/coverage/test/debug/index.html`. Las pruebas de migración requieren un emulador o dispositivo.
 
-En esta revisión pasaron 41 pruebas unitarias de Android, 3 instrumentadas en Android 15 y 6 del backend. JaCoCo midió **82,9 % de instrucciones** (2550 de 3076) en los módulos de lógica evaluados. Se incluyeron `Validators`, `Claves`, `RolUsuario`, `CuentasRepository`, `TicketRepository`, `SincronizadorTickets` y `TicketsViewModel`.
+En la versión 4.0 pasaron 41 pruebas unitarias de Android y 7 del backend. La prueba de cuentas vuelve a iniciar sesión desde un cliente nuevo y comprueba roles, recuperación y acceso a tickets. La revisión anterior del EFT incluyó 3 pruebas instrumentadas en Android 15 y midió 82,9 % de instrucciones en los módulos de lógica evaluados.
 
 El release usa `keystore/key.properties` con `storeFile`, `storePassword`, `keyAlias` y `keyPassword`. La llave privada está en `keystore/mpaz-ticket-release.jks` en el entorno de firma. Solicita al integrante responsable esos archivos por una vía privada para volver a firmar. El APK instalable y su huella se entregan en [entrega](entrega/).
 
