@@ -1,0 +1,6 @@
+MPAZ Ticket 3.0
+APK release con esquema de firma v2
+SHA-256: CAD247E72EDE52C8A33BB21C9F08CA318C6E0153B3CD5E80F9EE1113287C0A30
+Certificado SHA-256: 14d84728d6f35df95f1adb356cdc55ac5277887562a0b25b7aee64cee4104d9c
+Arranque verificado en Android 15, API 35
+Android mínimo: 13, API 33
