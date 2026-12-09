@@ -1,6 +1,8 @@
 # MPAZ Ticket
 
-Aplicación de la Escuela Escritora Marcela Paz para registrar y seguir solicitudes de mantención de infraestructura, mobiliario y tecnología. La entrega corresponde al EFT de DSY1105. Los integrantes deben añadir sus nombres completos, número de equipo y enlace al tablero Trello compartido antes de entregar.
+Aplicación de la Escuela Escritora Marcela Paz para registrar y seguir solicitudes de mantención de infraestructura, mobiliario y tecnología. La entrega corresponde al EFT de DSY1105.
+
+**Equipo:** Dael Espinoza y Martin Galaz. [Tablero del proyecto en Trello](https://trello.com/b/H9TneK1k/proyecto-moviles)
 
 ## Funcionalidades y roles
 
@@ -61,6 +63,7 @@ Neon guarda las cuentas, los roles, las sesiones, los tickets y su historial. Sp
 
 ```powershell
 .\gradlew.bat :app:createDebugUnitTestCoverageReport
+.\scripts\medir-cobertura.ps1
 .\gradlew.bat :app:connectedDebugAndroidTest
 .\gradlew.bat -p backend test
 .\gradlew.bat :app:assembleRelease
@@ -68,8 +71,8 @@ Neon guarda las cuentas, los roles, las sesiones, los tickets y su historial. Sp
 
 JaCoCo genera su informe en `app/build/reports/coverage/test/debug/index.html`. Las pruebas de migración requieren un emulador o dispositivo.
 
-En la versión 4.0 pasaron 41 pruebas unitarias de Android y 7 del backend. La prueba de cuentas vuelve a iniciar sesión desde un cliente nuevo y comprueba roles, recuperación y acceso a tickets. La revisión anterior del EFT incluyó 3 pruebas instrumentadas en Android 15 y midió 82,9 % de instrucciones en los módulos de lógica evaluados.
+La suite incluye pruebas de registro, inicio de sesión, recuperación, roles y sincronización. El ensayo de cuentas vuelve a iniciar sesión desde un cliente nuevo y comprueba que el servidor respete los permisos de cada rol. El script calcula la cobertura de los archivos de lógica de cuentas, tickets, validaciones y estado de la bandeja. Los resultados de la última revisión están en [la verificación de entrega](entrega/verificacion.txt).
 
-El release usa `keystore/key.properties` con `storeFile`, `storePassword`, `keyAlias` y `keyPassword`. La llave privada está en `keystore/mpaz-ticket-release.jks` en el entorno de firma. Solicita al integrante responsable esos archivos por una vía privada para volver a firmar. El APK instalable y su huella se entregan en [entrega](entrega/).
+La llave de firma se ubica en `keystore/mpaz-ticket-release.jks` en el entorno de entrega privada. Para recompilar el release, copia [la plantilla de firma](keystore/key.properties.example) como `keystore/key.properties` y completa las contraseñas en ese archivo local. Después ejecuta `assembleRelease`. El APK instalable y su huella están en [entrega](entrega/).
 
 [Despliegue en Neon y Render](docs/DESPLIEGUE.md) · [Guion y ejercicios para la defensa](docs/DEFENSA.md) · [Planificación del equipo](docs/PLANIFICACION.md)

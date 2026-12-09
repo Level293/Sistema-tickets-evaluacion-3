@@ -1,0 +1,4 @@
+storeFile=keystore/mpaz-ticket-release.jks
+storePassword=
+keyAlias=mpaz-ticket
+keyPassword=

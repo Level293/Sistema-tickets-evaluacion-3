@@ -17,7 +17,9 @@ local.properties
 backend/bin/
 backend/data/
 .kotlin/
-keystore/
+/keystore/*
+!/keystore/key.properties.example
+/entrega-privada/
 *.jks
 *.log
 .env

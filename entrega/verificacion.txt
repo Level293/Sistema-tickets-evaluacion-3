@@ -5,4 +5,9 @@ Certificado SHA-256: 14d84728d6f35df95f1adb356cdc55ac5277887562a0b25b7aee64cee41
 Actualización sobre la versión 3.1 y arranque verificados en Android 15, API 35
 Registro en Neon e inicio de sesión verificados desde un perfil limpio de Android
 Descarga del ticket anterior verificada con la sesión de la cuenta
+Foto tomada desde Documentos y PDF importado con el selector nativo en Android 15
+61 pruebas unitarias de Android y 7 pruebas del backend
+JaCoCo en siete archivos de lógica: 93,12 % de instrucciones (3940/4231)
+Cobertura de líneas: 94,64 % (371/392)
+Cobertura de ramas: 81,02 % (239/295)
 Android mínimo: 13, API 33
