@@ -13,3 +13,13 @@
 .externalNativeBuild
 .cxx
 local.properties
+**/build/
+backend/bin/
+backend/data/
+.kotlin/
+keystore/
+*.jks
+*.log
+.env
+emulator-data/
+gradle-cache/

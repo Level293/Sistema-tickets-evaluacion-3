@@ -6,6 +6,8 @@ import cl.marcelapaz.tickets.service.TicketService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.dao.DataAccessException;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -23,14 +25,21 @@ import java.util.Map;
 @RequestMapping("/api")
 public class TicketController {
     private final TicketService service;
+    private final JdbcTemplate base;
 
-    public TicketController(TicketService service) {
+    public TicketController(TicketService service, JdbcTemplate base) {
         this.service = service;
+        this.base = base;
     }
 
     @GetMapping("/health")
-    public Map<String, String> salud() {
-        return Map.of("estado", "ok", "servicio", "MPAZ Ticket API");
+    public ResponseEntity<Map<String, String>> salud() {
+        try {
+            base.queryForObject("select 1", Integer.class);
+            return ResponseEntity.ok(Map.of("estado", "ok", "servicio", "MPAZ Ticket API"));
+        } catch (DataAccessException e) {
+            return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).body(Map.of("estado", "base no disponible"));
+        }
     }
 
     @GetMapping("/tickets")

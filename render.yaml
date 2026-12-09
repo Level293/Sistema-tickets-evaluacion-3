@@ -1,0 +1,17 @@
+services:
+  - type: web
+    name: mpaz-ticket-eft-003d
+    runtime: docker
+    plan: free
+    region: virginia
+    dockerfilePath: ./backend/Dockerfile
+    healthCheckPath: /api/health
+    envVars:
+      - key: MPAZ_DATABASE_URL
+        sync: false
+      - key: MPAZ_DATABASE_USERNAME
+        sync: false
+      - key: MPAZ_DATABASE_PASSWORD
+        sync: false
+      - key: MPAZ_ACCESS_KEY
+        sync: false

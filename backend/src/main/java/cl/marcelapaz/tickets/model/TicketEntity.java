@@ -7,7 +7,6 @@ import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
-import jakarta.persistence.Lob;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.OrderBy;
 import jakarta.persistence.Table;
@@ -32,9 +31,9 @@ public class TicketEntity {
     private String descripcion;
     private String categoria;
     private String ubicacion;
-    @Lob
+    @Column(columnDefinition = "text")
     private String fotoBase64;
-    @Lob
+    @Column(columnDefinition = "text")
     private String evidenciaBase64;
     private String prioridad;
     private String estado;
@@ -76,8 +75,8 @@ public class TicketEntity {
         descripcion = datos.descripcion();
         categoria = datos.categoria();
         ubicacion = datos.ubicacion();
-        fotoBase64 = datos.fotoBase64();
-        evidenciaBase64 = datos.evidenciaBase64();
+        if (datos.fotoBase64() != null) fotoBase64 = datos.fotoBase64();
+        if (datos.evidenciaBase64() != null) evidenciaBase64 = datos.evidenciaBase64();
         prioridad = datos.prioridad();
         estado = datos.estado();
         asignadoA = datos.asignadoA();
