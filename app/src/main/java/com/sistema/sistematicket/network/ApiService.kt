@@ -79,17 +79,19 @@ object ClienteRed {
             .build()
     }
 
-    private val apiLocal: SpringTicketApi by lazy { crearClienteTickets("") }
+    private val apiLocal: SpringTicketApi by lazy { crearClienteTickets { "" } }
 
     val springTicketApi: SpringTicketApi get() = apiLocal
 
-    fun crearClienteTickets(clave: String): SpringTicketApi {
+    fun crearClienteTickets(claveActual: () -> String): SpringTicketApi {
         val http = clienteHttp.newBuilder().apply {
-            if (URL_BACKEND.startsWith("https://") && clave.isNotBlank()) {
+            if (URL_BACKEND.startsWith("https://")) {
                 followRedirects(false)
                 addInterceptor { cadena ->
-                    val solicitud = cadena.request().newBuilder().header("X-MPAZ-Access", clave).build()
-                    cadena.proceed(solicitud)
+                    val clave = claveActual()
+                    val solicitud = cadena.request().newBuilder()
+                    if (clave.isNotBlank()) solicitud.header("X-MPAZ-Access", clave)
+                    cadena.proceed(solicitud.build())
                 }
             }
         }.build()

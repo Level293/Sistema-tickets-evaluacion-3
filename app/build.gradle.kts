@@ -20,8 +20,8 @@ android {
         applicationId = "com.sistema.sistematicket"
         minSdk = 33
         targetSdk = 37
-        versionCode = 3
-        versionName = "3.0"
+        versionCode = 4
+        versionName = "3.1"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

@@ -31,6 +31,7 @@ class TicketsActivity : ComponentActivity() {
 
         enableEdgeToEdge()
         val db = AppDatabase.obtener(this)
+        val contexto = applicationContext
 
         setContent {
             MarcelaPazTicketTheme {
@@ -41,7 +42,7 @@ class TicketsActivity : ComponentActivity() {
                     if (usuario == null) {
                         cerrarSesion(this@TicketsActivity)
                     } else {
-                        val api = ClienteRed.crearClienteTickets(AccesoNube.obtener(this@TicketsActivity))
+                        val api = ClienteRed.crearClienteTickets { AccesoNube.obtener(contexto) }
                         val repositorio = TicketRepository(db.ticketDao(), api, usuario)
                         bandeja = ViewModelProvider(this@TicketsActivity, TicketsViewModel.factory(repositorio))[TicketsViewModel::class.java]
                     }
