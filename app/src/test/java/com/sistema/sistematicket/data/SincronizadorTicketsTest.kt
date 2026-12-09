@@ -9,9 +9,12 @@ import io.mockk.coVerify
 import io.mockk.just
 import io.mockk.mockk
 import kotlinx.coroutines.runBlocking
+import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import retrofit2.HttpException
+import retrofit2.Response
 import java.io.IOException
 
 
@@ -169,6 +172,55 @@ class SincronizadorTicketsTest {
     }
 
     @Test
+    fun losCambiosPendientesDeOtroSolicitanteQuedanEnRoom() {
+        val ajeno = ticket("MP-OTRO").copy(solicitanteCorreo = "otro@example.test")
+        coEvery { dao.listarPendientes() } returns listOf(ajeno)
+        coEvery { api.listarTickets(any(), any()) } returns emptyList()
+
+        assertEquals(ResultadoSync.AL_DIA, sincronizar())
+
+        coVerify(exactly = 0) { api.crearTicket(any()) }
+        coVerify(exactly = 0) { dao.marcarSincronizado(any(), any()) }
+        coVerify(exactly = 0) { dao.eliminarPorCodigo("MP-OTRO") }
+    }
+
+    @Test
+    fun unaSesionVencidaYPersistenciaRechazadaDanRespuestasDistintas() {
+        coEvery { dao.listarPendientes() } returns listOf(ticket("MP-1"))
+        coEvery { api.crearTicket(any()) } throws errorHttp(401)
+        assertEquals(ResultadoSync.SIN_ACCESO, sincronizar())
+
+        coEvery { api.crearTicket(any()) } throws errorHttp(403)
+        assertEquals(ResultadoSync.ERROR, sincronizar())
+        coVerify(exactly = 0) { dao.marcarSincronizado(any(), any()) }
+    }
+
+    @Test
+    fun siFaltaElTicketAlEditarEnviaElReporteCompleto() {
+        val editado = ticket("MP-1").copy(actualizadoEn = 2000L, estado = "Revisado")
+        coEvery { dao.listarPendientes() } returns listOf(editado)
+        coEvery { api.actualizarTicket("MP-1", any()) } throws errorHttp(404)
+        coEvery { api.crearTicket(any()) } returns payload("MP-1").copy(actualizadoEn = 2000L)
+        coEvery { api.listarTickets(any(), any()) } returns emptyList()
+
+        assertEquals(ResultadoSync.AL_DIA, sincronizar())
+
+        coVerify { api.crearTicket(match { it.estado == "Revisado" }) }
+        coVerify { dao.marcarSincronizado("MP-1", 2000L) }
+    }
+
+    @Test
+    fun siElTicketYaFueEliminadoEnNeonFinalizaElBorradoLocal() {
+        coEvery { dao.listarPendientes() } returns listOf(ticket("MP-1", eliminado = true))
+        coEvery { api.eliminarTicket("MP-1") } throws errorHttp(404)
+        coEvery { api.listarTickets(any(), any()) } returns emptyList()
+
+        assertEquals(ResultadoSync.AL_DIA, sincronizar(rol = "ADMINISTRADOR"))
+
+        coVerify { dao.eliminarPorCodigo("MP-1") }
+    }
+
+    @Test
     fun aPayload_copia_los_datos_y_agrega_un_evento_al_historial() {
         val p = ticket("MP-1").aPayload("Ticket creado", "Ana")
 
@@ -184,4 +236,6 @@ class SincronizadorTicketsTest {
         assertTrue(t.sincronizado)
         assertEquals("", t.comentario)
     }
+
+    private fun errorHttp(codigo: Int) = HttpException(Response.error<Unit>(codigo, "Respuesta de prueba".toResponseBody()))
 }
