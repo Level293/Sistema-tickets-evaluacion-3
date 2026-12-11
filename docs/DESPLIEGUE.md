@@ -14,7 +14,7 @@
 4. Comprueba que el estado de Render sea **Live** y abre `/api/health`. Debe responder HTTP 200 y `estado: ok`. El controlador consulta PostgreSQL antes de responder.
 5. Registra una cuenta ficticia con la clave del equipo y entra con tu correo y contraseña. Crea un ticket, sincroniza y vuelve a consultarlo. Repite el inicio de sesión en una instalación limpia para comprobar que la cuenta y el ticket están en Neon. Si el nombre real del servicio cambia, compila el APK con `-PmpazApiUrl=https://NOMBRE.onrender.com/`.
 
-El plan gratis de Render puede tardar en reactivarse tras estar inactivo. Antes de la defensa, visita `/api/health` y espera a que responda. La app puede iniciarse y abrir Room mientras el backend se reactiva.
+El plan gratis de Render puede tardar en reactivarse tras estar inactivo. Antes de la defensa, visita `/api/health` y espera a que responda. La app puede iniciarse y abrir Room mientras el backend se reactiva. Desde el APK 4.1, el registro y el inicio de sesión esperan hasta 150 segundos de lectura para que el primer acceso tenga tiempo de completar el arranque.
 
 ## Datos y credenciales
 

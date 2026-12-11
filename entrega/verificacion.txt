@@ -1,11 +1,13 @@
-MPAZ Ticket 4.0
+MPAZ Ticket 4.1 (versionCode 6)
 APK release con esquema de firma v2
-SHA-256: 4C037CC1937C4B70B6A292CA315E699FB86A3E171E52CBD5EACC44F276F89873
+SHA-256: 76E1EFEF8EBAE4FEF7EE1C0856A75DB4882FD9B2165F4AE815B63C9A089C0680
 Certificado SHA-256: 14d84728d6f35df95f1adb356cdc55ac5277887562a0b25b7aee64cee4104d9c
-Actualización sobre la versión 3.1 y arranque verificados en Android 15, API 35
-Registro en Neon e inicio de sesión verificados desde un perfil limpio de Android
-Descarga del ticket anterior verificada con la sesión de la cuenta
-Foto tomada desde Documentos y PDF importado con el selector nativo en Android 15
+Instalación sobre la versión 4.0 y arranque del APK 4.1 verificados en Android 15, API 35
+Registro e inicio de sesión con hasta 150 segundos de espera de lectura
+Arranque en frío de Render medido con /api/health: 109,3 segundos hasta HTTP 200
+Inicio de sesión de prueba en la API activa: HTTP 200
+En 4.0 se verificó el registro en Neon, el acceso desde un perfil Android limpio y la descarga de un ticket anterior
+En 4.0 se verificó la cámara y la importación de PDF con el selector nativo en Android 15
 61 pruebas unitarias de Android y 7 pruebas del backend
 JaCoCo en siete archivos de lógica: 93,12 % de instrucciones (3940/4231)
 Cobertura de líneas: 94,64 % (371/392)

@@ -40,6 +40,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.CancellationException
 import retrofit2.HttpException
 import java.io.IOException
+import java.net.SocketTimeoutException
 
 // Muestra ícono, mensaje de error e ícono de error
 @Composable
@@ -142,6 +143,8 @@ fun LoginScreen(
                             val usuario = cuentas.iniciarSesion(correo, clave)
                             if (usuario != null) onLoginExitoso(usuario)
                             else mensaje = "Correo o contraseña incorrectos"
+                        } catch (_: SocketTimeoutException) {
+                            mensaje = "El servidor está tardando. Vuelve a intentar en unos segundos."
                         } catch (_: IOException) {
                             mensaje = "No se pudo conectar. Intenta de nuevo con Internet."
                         } catch (_: HttpException) {
@@ -156,6 +159,9 @@ fun LoginScreen(
             enabled = !entrando
         ) {
             Text(if (entrando) "Comprobando…" else "Iniciar sesión")
+        }
+        if (entrando && cuentas.requiereInvitacion) {
+            Text("La primera conexión puede tardar mientras se inicia el servidor.")
         }
         TextButton(onClick = { recuperar = true }) { Text("Recuperar contraseña") }
         TextButton(onClick = onIrRegistro) {
@@ -267,6 +273,8 @@ fun RegistroScreen(cuentas: CuentasRepository, onVolver: () -> Unit) {
                                 Toast.makeText(contexto, "Cuenta creada. Inicia sesión", Toast.LENGTH_SHORT).show()
                                 onVolver()
                             }
+                        } catch (_: SocketTimeoutException) {
+                            mensaje = "El servidor está tardando. Vuelve a intentar en unos segundos."
                         } catch (_: IOException) {
                             mensaje = "No se pudo conectar. Intenta de nuevo con Internet."
                         } catch (e: HttpException) {
@@ -282,6 +290,9 @@ fun RegistroScreen(cuentas: CuentasRepository, onVolver: () -> Unit) {
             enabled = !registrando
         ) {
             Text(if (registrando) "Guardando…" else "Registrarme")
+        }
+        if (registrando && cuentas.requiereInvitacion) {
+            Text("La primera conexión puede tardar mientras se inicia el servidor.")
         }
         TextButton(onClick = onVolver) {
             Text("¿Ya tienes cuenta? Inicia sesión")

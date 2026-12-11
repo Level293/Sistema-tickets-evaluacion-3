@@ -4,6 +4,8 @@ Aplicación de la Escuela Escritora Marcela Paz para registrar y seguir solicitu
 
 **Equipo:** Dael Espinoza y Martin Galaz. [Tablero del proyecto en Trello](https://trello.com/b/H9TneK1k/proyecto-moviles)
 
+**Versión de entrega 4.1.** El cliente de cuentas espera hasta 150 segundos para la respuesta de Render. [APK firmado](entrega/MPAZ-Ticket-EFT.apk) · [Corrección del arranque](https://github.com/Level293/Sistema-tickets-evaluacion-3/issues/1)
+
 ## Funcionalidades y roles
 
 | Rol | Acceso en Android |

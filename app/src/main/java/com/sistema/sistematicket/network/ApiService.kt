@@ -109,7 +109,7 @@ object ClienteRed {
     val cuentasApi: SpringCuentasApi by lazy {
         Retrofit.Builder()
             .baseUrl(URL_BACKEND)
-            .client(clienteHttp.newBuilder().followRedirects(false).readTimeout(45, TimeUnit.SECONDS).build())
+            .client(clienteHttp.newBuilder().followRedirects(false).readTimeout(150, TimeUnit.SECONDS).build())
             .addConverterFactory(GsonConverterFactory.create())
             .build()
             .create(SpringCuentasApi::class.java)
